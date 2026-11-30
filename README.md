@@ -24,6 +24,8 @@ Userscripts and small Windows tools for calmer, cleaner computing.
 
 Install [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/), then click a script's name. Installed scripts update from this repository.
 
+A script's `@name` and `@namespace` must never change: userscript managers recognise an installed script by that pair, so a new one installs a duplicate instead of an update.
+
 ## AutoHotkey
 
 Run with [AutoHotkey v2](https://www.autohotkey.com/).
