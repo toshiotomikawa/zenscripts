@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.1.5
+// @version      1.2.0
 // @description  All ZenScripts userscripts in a single bundle (Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -967,9 +967,14 @@
     }
 
     function getActionBar(article) {
+      // A video's seek slider is a role="group" too, so take the one that holds Bookmark.
       const groups = article.querySelectorAll('div[role="group"]');
       for (const g of groups) {
-        if (!isInsideQuote(g, article)) return g;
+        if (isInsideQuote(g, article)) continue;
+        const bookmark = g.querySelector(
+          '[data-engagement-action="bookmark"], button[data-testid="bookmark"], button[data-testid="removeBookmark"]'
+        );
+        if (bookmark) return g;
       }
       const bm = article.querySelector('[data-engagement-action="bookmark"]');
       if (bm && !isInsideQuote(bm, article)) {
@@ -1122,10 +1127,22 @@
       return { url: u.toString(), ext: ext.toLowerCase() };
     }
 
+    const MEDIA_IMG = 'img[src*="pbs.twimg.com/media/"]';
+
+    // The photo link wraps its image, or lies over it as a sibling. Video posters don't count.
+    function imageOfPhotoLink(link) {
+      const img = link.querySelector(MEDIA_IMG) || link.parentElement.querySelector(MEDIA_IMG);
+      return img && !img.closest('[data-media-press]') ? img : null;
+    }
+
     function getOwnImages(article, tweetId) {
-      const imgs = article.querySelectorAll(
-        '[data-testid="tweetPhoto"] img[src*="pbs.twimg.com/media/"], a[href*="/photo/"] img[src*="pbs.twimg.com/media/"]'
-      );
+      const imgs = [
+        ...article.querySelectorAll(`[data-testid="tweetPhoto"] ${MEDIA_IMG}`),
+        ...Array.from(article.querySelectorAll('a[href*="/photo/"]'))
+          .filter((a) => !tweetId || a.getAttribute('href').includes(`/status/${tweetId}/`))
+          .map(imageOfPhotoLink)
+          .filter(Boolean),
+      ];
       const seen = new Set();
       const out = [];
       for (const img of imgs) {
@@ -1175,6 +1192,10 @@
 
     // x-download-videos-button helpers
     function countOwnVideos(article) {
+      // A live broadcast has no file to save. Its player lies under an empty link to it.
+      const live = article.querySelectorAll('a[href^="/i/broadcasts/"]');
+      if (Array.from(live).some((a) => !a.textContent && !isInsideQuote(a, article))) return 0;
+
       const raw = Array.from(
         article.querySelectorAll(
           'video, [data-testid="videoComponent"], [data-testid="videoPlayer"], img[src*="video_thumb"]'
@@ -1244,16 +1265,16 @@
 
       const out = [];
       const seen = new Set();
-      for (const m of mediaList) {
+      for (const [index, m] of mediaList.entries()) {
         if (!m || !m.video_info || !Array.isArray(m.video_info.variants)) continue;
         const best = pickBestMp4(m.video_info.variants);
         if (!best || seen.has(best)) continue;
         seen.add(best);
-        out.push({ url: best, ext: 'mp4' });
+        out.push({ url: best, ext: 'mp4', n: index + 1 });
       }
       if (!out.length && data.video && Array.isArray(data.video.variants)) {
         const best = pickBestMp4(data.video.variants);
-        if (best) out.push({ url: best, ext: 'mp4' });
+        if (best) out.push({ url: best, ext: 'mp4', n: 1 });
       }
       return out;
     }
@@ -1268,7 +1289,8 @@
       for (const v of videos) {
         if (!v || typeof v.url !== 'string' || seen.has(v.url)) continue;
         seen.add(v.url);
-        out.push({ url: v.url, ext: 'mp4' });
+        const n = (data.tweet.media.all || videos).findIndex((m) => m.url === v.url) + 1;
+        out.push({ url: v.url, ext: 'mp4', n });
       }
       return out;
     }
@@ -1276,8 +1298,10 @@
     async function resolveTweetVideos(article, tweetId) {
       const direct = getDirectVideoUrls(article);
       if (direct.length) return direct;
-      if (!tweetId) return [];
+      return tweetId ? fetchTweetVideos(tweetId) : [];
+    }
 
+    async function fetchTweetVideos(tweetId) {
       try {
         const synd = await fetchVideosFromSyndication(tweetId);
         if (synd.length) return synd;
@@ -1313,6 +1337,54 @@
         console.error('[X video download]', err);
       } finally {
         delete btn.dataset.busy;
+      }
+    }
+
+    const fetchImageBlob = (url) => gmGet(url, 'blob');
+
+    // The open viewer's photo: taken from the post behind it, else looked up by its number.
+    async function findViewerImage(tweetId, n) {
+      for (const link of document.querySelectorAll(`a[href$="/status/${tweetId}/photo/${n}"]`)) {
+        const img = imageOfPhotoLink(link);
+        if (img) return toOrigImage(img.src);
+      }
+      const token = ((Number(tweetId) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '');
+      const json = await fetchImageBlob(`https://cdn.syndication.twimg.com/tweet-result?id=${tweetId}&token=${token}`);
+      const media = JSON.parse(await json.text()).mediaDetails?.[n - 1];
+      return media?.type === 'photo' ? toOrigImage(media.media_url_https) : null;
+    }
+
+    let viewerImageBusy = false;
+
+    async function downloadViewerImage({ username, tweetId, n }) {
+      if (viewerImageBusy) return;
+      viewerImageBusy = true;
+      try {
+        const image = await findViewerImage(tweetId, n);
+        if (!image) return;
+        triggerBlobDownload(await fetchImageBlob(image.url), `${username}_${tweetId}_${n}.${image.ext}`);
+      } catch (err) {
+        console.error('[X image download]', err);
+      } finally {
+        viewerImageBusy = false;
+      }
+    }
+
+    let viewerVideoBusy = false;
+
+    async function downloadViewerVideo({ username, tweetId, n }) {
+      if (viewerVideoBusy) return;
+      viewerVideoBusy = true;
+      try {
+        const videos = await fetchTweetVideos(tweetId);
+        // n counts all of the post's media, photos included; no match means a photo is open.
+        const i = videos.findIndex((v) => v.n === n);
+        if (i < 0) return;
+        triggerBlobDownload(await gmGet(videos[i].url, 'blob'), `${username}_${tweetId}_${i + 1}.${videos[i].ext}`);
+      } catch (err) {
+        console.error('[X video download]', err);
+      } finally {
+        viewerVideoBusy = false;
       }
     }
 
@@ -1387,6 +1459,53 @@
         }
       }
     }
+
+    // D saves the open viewer's media, else the media of the post selected with J or K.
+    function viewerMedia() {
+      const m = location.pathname.match(/^\/([^/]+)\/status\/(\d+)\/(photo|video)\/(\d+)/);
+      return m && { username: m[1], tweetId: m[2], kind: m[3], n: Number(m[4]) };
+    }
+
+    // The post that has focus, as X's own L and B keys see it. A selected quote card is not one.
+    function selectedPost() {
+      const el = document.activeElement;
+      if (!el) return null;
+      const stop = el.closest('[data-navigation-stop]');
+      if (!stop) return el.closest('article');
+      return stop.closest('article') ? null : stop.querySelector('article');
+    }
+
+    let chordStartedAt = -Infinity;
+
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const key = e.key.toLowerCase();
+        // X reads "g d" and "a d" as shortcuts of its own.
+        const inChord = e.timeStamp - chordStartedAt < 1500;
+        chordStartedAt = key === 'g' || key === 'a' ? e.timeStamp : -Infinity;
+        if (key !== 'd' || e.shiftKey || e.repeat || e.isComposing || inChord) return;
+        if (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+
+        const viewer = viewerMedia();
+        if (viewer) {
+          e.preventDefault();
+          if (viewer.kind === 'photo') downloadViewerImage(viewer);
+          downloadViewerVideo(viewer);
+          return;
+        }
+        const post = selectedPost();
+        if (!post) return;
+        for (const testid of [IMG_TESTID, VID_TESTID]) {
+          const btn = post.querySelector(`button[data-testid="${testid}"]`);
+          if (!btn) continue;
+          e.preventDefault();
+          btn.click();
+        }
+      },
+      true
+    );
 
     onReady(function initXDownloadButtons() {
       const pending = new Set();
