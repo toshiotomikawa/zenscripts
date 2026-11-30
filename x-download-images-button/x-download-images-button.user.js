@@ -183,15 +183,23 @@
   }
 
   // The open viewer's photo: taken from the post behind it, else looked up by its number.
+  // `index` counts photos only, as the button's file names do.
   async function findViewerImage(tweetId, n) {
-    for (const link of document.querySelectorAll(`a[href$="/status/${tweetId}/photo/${n}"]`)) {
+    const onPage = new Map();
+    for (const link of document.querySelectorAll(`a[href*="/status/${tweetId}/photo/"]`)) {
       const img = imageOfPhotoLink(link);
-      if (img) return toOrigImage(img.src);
+      if (img) onPage.set(Number(link.getAttribute('href').split('/').pop()), img);
+    }
+    if (onPage.has(n)) {
+      const index = [...onPage.keys()].filter((k) => k <= n).length;
+      return { ...toOrigImage(onPage.get(n).src), index };
     }
     const token = ((Number(tweetId) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '');
     const json = await fetchBlob(`https://cdn.syndication.twimg.com/tweet-result?id=${tweetId}&token=${token}`);
-    const media = JSON.parse(await json.text()).mediaDetails?.[n - 1];
-    return media?.type === 'photo' ? toOrigImage(media.media_url_https) : null;
+    const media = JSON.parse(await json.text()).mediaDetails?.slice(0, n) ?? [];
+    if (media[n - 1]?.type !== 'photo') return null;
+    const index = media.filter((m) => m.type === 'photo').length;
+    return { ...toOrigImage(media[n - 1].media_url_https), index };
   }
 
   let viewerImageBusy = false;
@@ -202,7 +210,7 @@
     try {
       const image = await findViewerImage(tweetId, n);
       if (!image) return;
-      triggerBlobDownload(await fetchBlob(image.url), `${username}_${tweetId}_${n}.${image.ext}`);
+      triggerBlobDownload(await fetchBlob(image.url), `${username}_${tweetId}_${image.index}.${image.ext}`);
     } catch (err) {
       console.error('[X image download]', err);
     } finally {
@@ -421,7 +429,7 @@
     (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const key = e.key.toLowerCase();
-      // X reads "g d" and "a d" as shortcuts of its own.
+      // Leave the second key of a "g d" or "a d" chord to X.
       const inChord = e.timeStamp - chordStartedAt < 1500;
       chordStartedAt = key === 'g' || key === 'a' ? e.timeStamp : -Infinity;
       if (key !== 'd' || e.shiftKey || e.repeat || e.isComposing || inChord) return;

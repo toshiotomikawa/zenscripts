@@ -259,11 +259,13 @@
 
   let viewerVideoBusy = false;
 
-  async function downloadViewerVideo({ username, tweetId, n }) {
+  async function downloadViewerVideo({ username, tweetId, kind, n }) {
     if (viewerVideoBusy) return;
     viewerVideoBusy = true;
     try {
-      const videos = await fetchTweetVideos(tweetId);
+      let videos = await fetchVideosFromSyndication(tweetId).catch(() => null);
+      // An open photo needs no second service; a failed or empty answer for a video does.
+      if (!videos || (kind === 'video' && !videos.length)) videos = await fetchVideosFromFxTwitter(tweetId);
       // n counts all of the post's media, photos included; no match means a photo is open.
       const i = videos.findIndex((v) => v.n === n);
       if (i < 0) return;
@@ -497,7 +499,7 @@
     (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const key = e.key.toLowerCase();
-      // X reads "g d" and "a d" as shortcuts of its own.
+      // Leave the second key of a "g d" or "a d" chord to X.
       const inChord = e.timeStamp - chordStartedAt < 1500;
       chordStartedAt = key === 'g' || key === 'a' ? e.timeStamp : -Infinity;
       if (key !== 'd' || e.shiftKey || e.repeat || e.isComposing || inChord) return;
