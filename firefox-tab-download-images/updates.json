@@ -3,9 +3,9 @@
     "tab-download-images@toshiotomikawa.github.io": {
       "updates": [
         {
-          "version": "0.1.0",
-          "update_link": "https://github.com/toshiotomikawa/zenscripts/releases/download/firefox-tab-download-images-v0.1.0/Download-Tab-Images-0.1.0.xpi",
-          "update_hash": "sha256:\c0213e4b51b6c517764bb90cf6a52daa762efa9bf6c5cf2e0f86c28f857775b3"
+          "version": "0.2.0",
+          "update_link": "https://github.com/toshiotomikawa/zenscripts/releases/download/firefox-tab-download-images-v0.2.0/Download-Tab-Images-0.2.0.xpi",
+          "update_hash": "sha256:0ecb943d0d8b9cc8015e7a384a57861fcb3da879c4ae72ed5b68cd51a504f7d5"
         }
       ]
     }
