@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         x-download-videos-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.2.0
+// @version      1.2.1
 // @description  Add a native-styled download button to video tweets on X/Twitter to save all videos at source quality, also with the D key.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-download-videos-button
@@ -435,7 +435,7 @@
 
     // Sit right after Bookmark, or after x-download-images-button on mixed-media posts.
     const imgSlot = group.querySelector('[data-x-img-dl-slot]');
-    const anchor = imgSlot && imgSlot.parentElement === group ? imgSlot : bookmark.slot;
+    const anchor = imgSlot && imgSlot.parentElement === bookmark.slot.parentElement ? imgSlot : bookmark.slot;
     if (anchor.nextElementSibling !== slot) {
       anchor.insertAdjacentElement('afterend', slot);
     }

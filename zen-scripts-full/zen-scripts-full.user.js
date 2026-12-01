@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.2.0
+// @version      1.2.1
 // @description  All ZenScripts userscripts in a single bundle (Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -1147,6 +1147,8 @@
       const out = [];
       for (const img of imgs) {
         if (isInsideQuote(img, article)) continue;
+        // In the signed-in layout a video's poster is a media image inside tweetPhoto too.
+        if (img.closest('[data-media-press], [data-testid="videoPlayer"], [data-testid="videoComponent"]')) continue;
         const photoLink = img.closest('a[href*="/status/"]');
         if (photoLink && tweetId) {
           const m = photoLink.getAttribute('href').match(/\/status\/(\d+)/);
@@ -1462,7 +1464,7 @@
               btn.setAttribute('title', label);
             }
           }
-          const anchor = imgSlot && imgSlot.parentElement === group ? imgSlot : bookmark.slot;
+          const anchor = imgSlot && imgSlot.parentElement === bookmark.slot.parentElement ? imgSlot : bookmark.slot;
           if (anchor.nextElementSibling !== vidSlot) {
             anchor.insertAdjacentElement('afterend', vidSlot);
           }

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         x-download-images-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.2.0
+// @version      1.2.1
 // @description  Add a native-styled download button to image tweets on X/Twitter to save all images at original quality, also with the D key.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-download-images-button
@@ -110,6 +110,8 @@
     const out = [];
     for (const img of imgs) {
       if (isInsideQuote(img, article)) continue;
+      // In the signed-in layout a video's poster is a media image inside tweetPhoto too.
+      if (img.closest('[data-media-press], [data-testid="videoPlayer"], [data-testid="videoComponent"]')) continue;
       const photoLink = img.closest('a[href*="/status/"]');
       if (photoLink && tweetId) {
         const m = photoLink.getAttribute('href').match(/\/status\/(\d+)/);
