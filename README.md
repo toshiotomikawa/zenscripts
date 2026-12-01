@@ -28,7 +28,7 @@ A script's `@name` and `@namespace` must never change: userscript managers recog
 
 ## Firefox
 
-- [Download Tab Images](https://github.com/toshiotomikawa/zenscripts/releases/download/firefox-tab-download-images-v0.1.0/Download-Tab-Images-0.1.0.xpi) adds `Download Images` to the tab menu, which saves the images open in the selected tabs. Pages and other tabs are skipped. It updates itself.
+- [Download Tab Images](https://github.com/toshiotomikawa/zenscripts/releases/download/firefox-tab-download-images-v0.2.0/Download-Tab-Images-0.2.0.xpi) adds `Download Images` to the tab menu and `Alt+Shift+D`, which save the images open in the selected tabs. Pages and other tabs are skipped. It updates itself.
 
 ## AutoHotkey
 

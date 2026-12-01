@@ -7,14 +7,22 @@ browser.runtime.onInstalled.addListener(() => {
 browser.menus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== "download-images") return;
   // Right-clicking a selected tab acts on the whole selection, like Firefox's own tab items.
-  const tabs = tab.highlighted
+  await downloadAll(tab.highlighted
     ? await browser.tabs.query({ windowId: tab.windowId, highlighted: true })
-    : [tab];
+    : [tab]);
+});
+
+// The shortcut acts on the selected tabs of the current window (the current tab alone when none are selected).
+browser.commands.onCommand.addListener(async (command) => {
+  if (command === "download-images") await downloadAll(await browser.tabs.query({ currentWindow: true, highlighted: true }));
+});
+
+async function downloadAll(tabs) {
   const images = (await Promise.all(tabs.map(inspect))).filter(Boolean);
   // One at a time, with names unique within the batch: parallel downloads of one name collide.
   const taken = new Set();
   for (const image of images) await save(image, unique(image.name, taken));
-});
+}
 
 // What to save from a tab, or null when it isn't showing an image.
 async function inspect(tab) {

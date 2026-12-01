@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Download Tab Images",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Saves the images open in the selected tabs, from the tab menu.",
   "browser_specific_settings": {
     "gecko": {
@@ -13,5 +13,11 @@
   },
   "permissions": ["menus", "downloads", "scripting", "cookies", "tabs"],
   "host_permissions": ["http://*/*", "https://*/*"],
-  "background": { "scripts": ["background.js"] }
+  "background": { "scripts": ["background.js"] },
+  "commands": {
+    "download-images": {
+      "suggested_key": { "default": "Alt+Shift+D" },
+      "description": "Download the images in the selected tabs"
+    }
+  }
 }
