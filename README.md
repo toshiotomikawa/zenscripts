@@ -26,6 +26,10 @@ Install [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https:/
 
 A script's `@name` and `@namespace` must never change: userscript managers recognise an installed script by that pair, so a new one installs a duplicate instead of an update.
 
+## Firefox
+
+- [Download Tab Images](https://github.com/toshiotomikawa/zenscripts/releases/download/firefox-tab-download-images-v0.1.0/Download-Tab-Images-0.1.0.xpi) adds `Download Images` to the tab menu, which saves the images open in the selected tabs. Pages and other tabs are skipped. It updates itself.
+
 ## AutoHotkey
 
 Run with [AutoHotkey v2](https://www.autohotkey.com/).
