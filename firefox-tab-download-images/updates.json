@@ -1,0 +1,13 @@
+{
+  "addons": {
+    "tab-download-images@toshiotomikawa.github.io": {
+      "updates": [
+        {
+          "version": "0.1.0",
+          "update_link": "https://github.com/toshiotomikawa/zenscripts/releases/download/firefox-tab-download-images-v0.1.0/Download-Tab-Images-0.1.0.xpi",
+          "update_hash": "sha256:\c0213e4b51b6c517764bb90cf6a52daa762efa9bf6c5cf2e0f86c28f857775b3"
+        }
+      ]
+    }
+  }
+}
