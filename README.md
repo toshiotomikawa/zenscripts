@@ -10,6 +10,8 @@ Userscripts and small Windows tools for calmer, cleaner computing.
 | [whatsapp-toggle-sidebar](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/whatsapp-toggle-sidebar/whatsapp-toggle-sidebar.user.js) | Adds a button that hides or shows the chat list |
 | [wikipedia-seamless-background](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/wikipedia-seamless-background/wikipedia-seamless-background.user.js) | Fixes Wikipedia's mismatched background colors |
 | [x-clean-left-sidebar](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-clean-left-sidebar/x-clean-left-sidebar.user.js) | Hides `Calls`, `Creator Studio`, and `Premium` |
+| [x-copy-content-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-copy-content-button/x-copy-content-button.user.js) | Copies a post's text and images next to Grok |
+| [x-copy-link-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-copy-link-button/x-copy-link-button.user.js) | Copies a post's link next to Grok |
 | [x-download-images-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-download-images-button/x-download-images-button.user.js) | Saves a post's images at original quality, also with `D` |
 | [x-download-videos-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-download-videos-button/x-download-videos-button.user.js) | Saves a post's videos at source quality, also with `D` |
 | [x-hide-analytics-banner](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-analytics-banner/x-hide-analytics-banner.user.js) | Hides the `Access your post analytics` banner |

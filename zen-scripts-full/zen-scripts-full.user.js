@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.2.1
+// @version      1.3.0
 // @description  All ZenScripts userscripts in a single bundle (Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -27,6 +27,7 @@
 // @run-at       document-start
 // @grant        GM_addStyle
 // @grant        GM_download
+// @grant        GM_setClipboard
 // @grant        GM_xmlhttpRequest
 // @connect      cdninstagram.com
 // @connect      fbcdn.net
@@ -1576,6 +1577,344 @@
         attributes: true,
         attributeFilter: ['src', 'poster'],
       });
+    });
+
+    // x-copy-link-button and x-copy-content-button: two buttons in each post's header, left of Grok.
+    onReady(function initXCopyButtons() {
+      const HEADER_SLOT_ATTR = 'data-zenscripts-header-slot';
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      const DONE_MS = 1500;
+      // The clipboard takes one image, and chat apps upload it as a file, so a 2048px PNG is the
+      // size that still fits their limits. Use 'orig' for the full-size file instead.
+      const IMAGE_SIZE = 'large';
+
+      // Outline icons on X's own 24x24 grid, drawn with a 2px round stroke like its other icons.
+      const ICONS = {
+        link: ['M9 7H7a5 5 0 0 0 0 10h2', 'M15 7h2a5 5 0 0 1 0 10h-2', 'M8.5 12h7'],
+        content: [
+          'M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2',
+          'M4 10a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z',
+        ],
+        done: ['M5 12.5l4.5 4.5L19 7.5'],
+        warn: ['M12 3.5l9.5 16.5h-19z', 'M12 10v4.5', 'M12 17.5h.01'],
+        error: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 7.5v5.5', 'M12 16.5h.01'],
+      };
+
+      const LINK = { id: 'link', label: 'Copy link', testid: 'x-copy-link-btn', slotAttr: 'data-x-copy-link-slot', circleAttr: 'data-x-copy-link-circle' };
+      const CONTENT = { id: 'content', label: 'Copy content', testid: 'x-copy-content-btn', slotAttr: 'data-x-copy-content-slot', circleAttr: 'data-x-copy-content-circle' };
+      // Left to right, then Grok.
+      const FEATURES = [LINK, CONTENT];
+
+      GM_addStyle(
+        FEATURES.map((f) => `
+          button[data-testid="${f.testid}"]:hover div[dir="ltr"],
+          button[data-testid="${f.testid}"]:focus-visible div[dir="ltr"] {
+            color: rgb(29, 155, 240) !important;
+          }
+          button[data-testid="${f.testid}"]:hover [${f.circleAttr}],
+          button[data-testid="${f.testid}"]:focus-visible [${f.circleAttr}] {
+            background-color: rgba(29, 155, 240, 0.1) !important;
+          }
+          button[data-testid="${f.testid}"][data-state="done"] div[dir="ltr"] {
+            color: rgb(0, 186, 124) !important;
+          }
+          button[data-testid="${f.testid}"][data-state="warn"] div[dir="ltr"] {
+            color: rgb(255, 173, 31) !important;
+          }
+          button[data-testid="${f.testid}"][data-state="error"] div[dir="ltr"] {
+            color: rgb(244, 33, 46) !important;
+          }
+          button[data-testid="${f.testid}"][data-busy="1"] {
+            opacity: 0.5;
+            pointer-events: none;
+          }
+        `).join('')
+      );
+
+      // The post's own address, from its timestamp link. A quoted post's link does not count.
+      function getPostUrl(article) {
+        for (const a of article.querySelectorAll('a[href*="/status/"]')) {
+          if (!a.querySelector('time') || isInsideQuote(a, article)) continue;
+          const m = a.getAttribute('href').match(/^\/([^/]+)\/status\/(\d+)/);
+          if (m) return { url: `https://x.com/${m[1]}/status/${m[2]}`, tweetId: m[2] };
+        }
+        return null;
+      }
+
+      // Grok's slot is the one before the More slot. Matched by position, not by label,
+      // so it works in every language.
+      function getGrokSlot(article) {
+        const caret = article.querySelector('button[data-testid="caret"]');
+        if (!caret || isInsideQuote(caret, article)) return null;
+        let moreSlot = caret;
+        while (moreSlot.parentElement && moreSlot.parentElement.children.length === 1) {
+          moreSlot = moreSlot.parentElement;
+        }
+        let slot = moreSlot.previousElementSibling;
+        while (slot && slot.hasAttribute(HEADER_SLOT_ATTR)) slot = slot.previousElementSibling;
+        const btn = slot && slot.querySelector('button:not([data-testid])');
+        return btn && btn.querySelector('svg') ? { slot, btn } : null;
+      }
+
+      // The post's text as typed: emoji come back from their images, short links in full.
+      function textOf(node) {
+        let out = '';
+        for (const n of node.childNodes) {
+          if (n.nodeType === Node.TEXT_NODE) {
+            out += n.nodeValue;
+          } else if (n.nodeType === Node.ELEMENT_NODE) {
+            if (n.tagName === 'IMG') {
+              out += n.getAttribute('alt') || '';
+            } else if (n.tagName === 'A' && /^https:\/\/t\.co\//.test(n.getAttribute('href') || '')) {
+              // X cuts a long address short with an ellipsis; the t.co address behind it is whole.
+              const shown = n.textContent;
+              out += shown.endsWith('…') ? n.getAttribute('href') : shown;
+            } else {
+              out += textOf(n);
+            }
+          }
+        }
+        return out;
+      }
+
+      // Own = not inside a quoted post.
+      function ownOf(article, selector) {
+        return Array.from(article.querySelectorAll(selector)).filter((el) => !isInsideQuote(el, article));
+      }
+
+      function readPost(article, tweetId) {
+        const textEl = ownOf(article, '[data-testid="tweetText"]')[0];
+        return {
+          text: textEl ? textOf(textEl).trim() : '',
+          images: getOwnImages(article, tweetId).map(({ url }) => {
+            const u = new URL(url);
+            u.searchParams.set('name', IMAGE_SIZE);
+            return u.toString();
+          }),
+          hasVideo: ownOf(article, '[data-testid="videoPlayer"], [data-testid="videoComponent"]').length > 0,
+          // A long post is cut in the timeline until it is opened.
+          cutOff: ownOf(article, '[data-testid="tweet-text-show-more-link"]').length > 0,
+        };
+      }
+
+      // Browsers accept images on the clipboard as PNG only.
+      async function toPng(blob) {
+        const bitmap = await createImageBitmap(blob);
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        canvas.getContext('2d').drawImage(bitmap, 0, 0);
+        bitmap.close();
+        return new Promise((resolve, reject) => {
+          canvas.toBlob((png) => (png ? resolve(png) : reject(new Error('PNG encoding failed'))), 'image/png');
+        });
+      }
+
+      function escapeHtml(s) {
+        return s
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function setIcon(btn, name) {
+        const svg = btn.querySelector('svg');
+        if (!svg) return;
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.replaceChildren();
+        for (const d of ICONS[name]) {
+          const path = document.createElementNS(SVG_NS, 'path');
+          path.setAttribute('d', d);
+          path.setAttribute('fill', 'none');
+          path.setAttribute('stroke', 'currentColor');
+          path.setAttribute('stroke-width', '2');
+          path.setAttribute('stroke-linecap', 'round');
+          path.setAttribute('stroke-linejoin', 'round');
+          svg.appendChild(path);
+        }
+      }
+
+      const resetTimers = new WeakMap();
+
+      function flash(btn, feature, state, title) {
+        btn.dataset.state = state;
+        btn.setAttribute('title', title);
+        setIcon(btn, state);
+        clearTimeout(resetTimers.get(btn));
+        resetTimers.set(
+          btn,
+          setTimeout(() => {
+            delete btn.dataset.state;
+            btn.setAttribute('title', feature.label);
+            setIcon(btn, feature.id);
+          }, feature === CONTENT ? DONE_MS * 2 : DONE_MS)
+        );
+      }
+
+      async function copyLink(btn) {
+        const article = btn.closest('article');
+        const post = article && getPostUrl(article);
+        if (!post) return flash(btn, LINK, 'error', 'No link found');
+        try {
+          await navigator.clipboard.writeText(post.url);
+        } catch {
+          try {
+            GM_setClipboard(post.url, 'text');
+          } catch (err) {
+            console.error('[X copy link]', err);
+            return flash(btn, LINK, 'error', 'Could not copy');
+          }
+        }
+        flash(btn, LINK, 'done', 'Copied');
+      }
+
+      // Text and image go on the clipboard together: a chat app takes the image, a text field takes
+      // the text, a rich editor (Gmail, Docs, Word) takes both from the HTML.
+      async function copyContent(btn) {
+        if (btn.dataset.busy === '1') return;
+        const article = btn.closest('article');
+        const meta = article && getPostUrl(article);
+        const post = meta && readPost(article, meta.tweetId);
+        if (!post || (!post.text && !post.images.length)) return flash(btn, CONTENT, 'error', 'Nothing to copy');
+
+        btn.dataset.busy = '1';
+        try {
+          const missing = [];
+          if (post.cutOff) missing.push('the text is cut off: open the post for all of it');
+          if (post.hasVideo) missing.push('a video cannot be copied');
+
+          const items = {};
+          if (post.text) items['text/plain'] = new Blob([post.text], { type: 'text/plain' });
+          items['text/html'] = new Blob(
+            [
+              (post.text ? `<p>${escapeHtml(post.text).replace(/\n/g, '<br>')}</p>` : '') +
+                post.images.map((url) => `<img src="${escapeHtml(url)}">`).join(''),
+            ],
+            { type: 'text/html' }
+          );
+          if (post.images.length) {
+            try {
+              items['image/png'] = await toPng(await gmGet(post.images[0], 'blob'));
+            } catch (err) {
+              console.error('[X copy content]', err);
+              missing.push('the image could not be copied');
+            }
+            if (post.images.length > 1) missing.push('only the first image is on the clipboard as a picture');
+          }
+
+          try {
+            await navigator.clipboard.write([new ClipboardItem(items)]);
+          } catch (err) {
+            console.error('[X copy content]', err);
+            if (!post.text) return flash(btn, CONTENT, 'error', 'Could not copy');
+            await navigator.clipboard.writeText(post.text);
+            missing.push('only the text was copied');
+          }
+          if (missing.length) flash(btn, CONTENT, 'warn', `Copied, but ${missing.join('; ')}`);
+          else flash(btn, CONTENT, 'done', 'Copied');
+        } catch (err) {
+          console.error('[X copy content]', err);
+          flash(btn, CONTENT, 'error', 'Could not copy');
+        } finally {
+          delete btn.dataset.busy;
+        }
+      }
+
+      // A copy of Grok's own slot, so size, spacing and colours match whatever X renders.
+      function buildSlot(feature, grok) {
+        const slot = grok.slot.cloneNode(true);
+        slot.setAttribute(HEADER_SLOT_ATTR, '1');
+        slot.setAttribute(feature.slotAttr, '1');
+        for (const el of slot.querySelectorAll('[id]')) el.removeAttribute('id');
+
+        const btn = slot.querySelector('button');
+        for (const attr of Array.from(btn.attributes)) {
+          if (attr.name !== 'class' && attr.name !== 'role') btn.removeAttribute(attr.name);
+        }
+        btn.setAttribute('type', 'button');
+        btn.setAttribute('data-testid', feature.testid);
+        btn.setAttribute('aria-label', feature.label);
+        btn.setAttribute('title', feature.label);
+        const circle = btn.querySelector('div:empty');
+        if (circle) circle.setAttribute(feature.circleAttr, '1');
+        setIcon(btn, feature.id);
+
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (feature === LINK) copyLink(btn);
+          else copyContent(btn);
+        });
+        return slot;
+      }
+
+      function processArticle(article) {
+        if (!article || !article.isConnected) return;
+        const grok = getGrokSlot(article);
+        const hasPost = grok && getPostUrl(article);
+        const slots = [];
+        for (const feature of FEATURES) {
+          const existing = article.querySelector(`[${feature.slotAttr}]`);
+          if (!hasPost) {
+            if (existing) existing.remove();
+            continue;
+          }
+          const slot = existing || buildSlot(feature, grok);
+
+          // Follow Grok's colour when X changes theme.
+          const inner = slot.querySelector('div[dir="ltr"]');
+          const grokInner = grok.btn.querySelector('div[dir="ltr"]');
+          if (inner && grokInner && inner.style.color !== grokInner.style.color) {
+            inner.style.color = grokInner.style.color;
+          }
+          slots.push(slot);
+        }
+
+        // X re-renders the header at times; put the buttons back before Grok, in order.
+        slots.forEach((slot, i) => {
+          const next = slots[i + 1] || (grok && grok.slot);
+          if (next && slot.nextElementSibling !== next) next.insertAdjacentElement('beforebegin', slot);
+        });
+      }
+
+      const pending = new Set();
+      let scheduled = false;
+
+      function flush() {
+        scheduled = false;
+        for (const article of pending) processArticle(article);
+        pending.clear();
+      }
+
+      function queueArticle(article) {
+        if (!article) return;
+        pending.add(article);
+        if (!scheduled) {
+          scheduled = true;
+          requestAnimationFrame(flush);
+        }
+      }
+
+      function scanRoot(root) {
+        if (!root || root.nodeType !== 1) return;
+        if (root.matches('article')) queueArticle(root);
+        const closest = root.closest && root.closest('article');
+        if (closest) queueArticle(closest);
+        if (root.querySelectorAll) {
+          for (const a of root.querySelectorAll('article')) queueArticle(a);
+        }
+      }
+
+      scanRoot(document.body);
+
+      new MutationObserver((mutations) => {
+        for (const m of mutations) {
+          for (const node of m.addedNodes) {
+            if (node.nodeType === 1) scanRoot(node);
+          }
+        }
+      }).observe(document.body, { childList: true, subtree: true });
     });
   }
 })();
