@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.3.0
+// @version      1.4.0
 // @description  All ZenScripts userscripts in a single bundle (Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -24,6 +24,7 @@
 // @match        https://x.com/*
 // @match        https://twitter.com/*
 // @match        https://www.youtube.com/*
+// @require      https://cdn.jsdelivr.net/npm/modern-screenshot@4.7.0/dist/index.js#sha384-5Ua3TI0kiMYH8QdNy+vc5IWS3MTa2DzQEm/uKFDQ+/biJctek9hiSP6moIm2PVog
 // @run-at       document-start
 // @grant        GM_addStyle
 // @grant        GM_download
@@ -1589,7 +1590,16 @@
       const IMAGE_SIZE = 'large';
 
       // Outline icons on X's own 24x24 grid, drawn with a 2px round stroke like its other icons.
+      // Space around the screenshot, in CSS pixels, from the post's visible edge on all four sides (the 12, 24, 48 scale).
+      const PADDING = 24;
+      // How far a pixel may differ from the background and still count as empty.
+      const EMPTY_TOLERANCE = 6;
+
       const ICONS = {
+        screenshot: [
+          'M4 9a2 2 0 0 1 2-2h1.5l1.2-2h6.6l1.2 2H18a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z',
+          'M12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+        ],
         link: ['M9 7H7a5 5 0 0 0 0 10h2', 'M15 7h2a5 5 0 0 1 0 10h-2', 'M8.5 12h7'],
         content: [
           'M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2',
@@ -1600,10 +1610,11 @@
         error: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 7.5v5.5', 'M12 16.5h.01'],
       };
 
+      const SCREENSHOT = { id: 'screenshot', label: 'Screenshot', testid: 'x-screenshot-btn', slotAttr: 'data-x-screenshot-slot', circleAttr: 'data-x-screenshot-circle' };
       const LINK = { id: 'link', label: 'Copy link', testid: 'x-copy-link-btn', slotAttr: 'data-x-copy-link-slot', circleAttr: 'data-x-copy-link-circle' };
       const CONTENT = { id: 'content', label: 'Copy content', testid: 'x-copy-content-btn', slotAttr: 'data-x-copy-content-slot', circleAttr: 'data-x-copy-content-circle' };
       // Left to right, then Grok.
-      const FEATURES = [LINK, CONTENT];
+      const FEATURES = [SCREENSHOT, LINK, CONTENT];
 
       GM_addStyle(
         FEATURES.map((f) => `
@@ -1636,7 +1647,7 @@
         for (const a of article.querySelectorAll('a[href*="/status/"]')) {
           if (!a.querySelector('time') || isInsideQuote(a, article)) continue;
           const m = a.getAttribute('href').match(/^\/([^/]+)\/status\/(\d+)/);
-          if (m) return { url: `https://x.com/${m[1]}/status/${m[2]}`, tweetId: m[2] };
+          if (m) return { url: `https://x.com/${m[1]}/status/${m[2]}`, username: m[1], tweetId: m[2] };
         }
         return null;
       }
@@ -1653,7 +1664,100 @@
         let slot = moreSlot.previousElementSibling;
         while (slot && slot.hasAttribute(HEADER_SLOT_ATTR)) slot = slot.previousElementSibling;
         const btn = slot && slot.querySelector('button:not([data-testid])');
-        return btn && btn.querySelector('svg') ? { slot, btn } : null;
+        return btn && btn.querySelector('svg') ? { slot, btn, moreSlot } : null;
+      }
+
+      // The post's own row of buttons (Reply, Repost, Like, Bookmark, Share).
+      function getActionBar(article) {
+        for (const group of article.querySelectorAll('[role="group"]')) {
+          if (
+            !isInsideQuote(group, article) &&
+            group.querySelector('[data-testid="reply"], [data-engagement-action="reply"]')
+          ) {
+            return group;
+          }
+        }
+        return null;
+      }
+
+      // The "ALT" badge over a picture is a button of its own.
+      function isAltBadge(node) {
+        return node.tagName === 'BUTTON' && node.textContent.trim().toUpperCase() === 'ALT';
+      }
+
+      // What does not belong in the picture: the header's buttons, the action bar and
+      // everything below it (the reply sorting, the last border), and the ALT badges.
+      function getHiddenNodes(article) {
+        const hidden = new Set(article.querySelectorAll(`[${HEADER_SLOT_ATTR}]`));
+        const header = getGrokSlot(article);
+        if (header) {
+          hidden.add(header.slot);
+          hidden.add(header.moreSlot);
+        }
+        const bar = getActionBar(article);
+        if (bar) {
+          hidden.add(bar);
+          for (let node = bar; node && node !== article; node = node.parentElement) {
+            for (let next = node.nextElementSibling; next; next = next.nextElementSibling) hidden.add(next);
+          }
+        }
+        return hidden;
+      }
+
+      // The tight box around everything that differs from the background.
+      function visibleBounds(canvas, background) {
+        const { width, height } = canvas;
+        const { data } = canvas.getContext('2d').getImageData(0, 0, width, height);
+        const [br, bg, bb] = background;
+        let left = width;
+        let right = -1;
+        let top = height;
+        let bottom = -1;
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const i = (y * width + x) * 4;
+            if (
+              Math.abs(data[i] - br) > EMPTY_TOLERANCE ||
+              Math.abs(data[i + 1] - bg) > EMPTY_TOLERANCE ||
+              Math.abs(data[i + 2] - bb) > EMPTY_TOLERANCE ||
+              data[i + 3] < 255 - EMPTY_TOLERANCE
+            ) {
+              if (x < left) left = x;
+              if (x > right) right = x;
+              if (y < top) top = y;
+              if (y > bottom) bottom = y;
+            }
+          }
+        }
+        return right < 0 ? null : { left, top, width: right - left + 1, height: bottom - top + 1 };
+      }
+
+      // A picture of the post alone, in the page's own theme, with the same space on every side.
+      async function renderPost(article) {
+        const hidden = getHiddenNodes(article);
+        const background = getComputedStyle(document.body).backgroundColor;
+        const scale = Math.max(2, window.devicePixelRatio || 1);
+
+        const shot = await modernScreenshot.domToCanvas(article, {
+          scale,
+          backgroundColor: background,
+          filter: (node) => node.nodeType !== Node.ELEMENT_NODE || !(hidden.has(node) || isAltBadge(node)),
+        });
+
+        const rgb = background.match(/\d+/g).map(Number);
+        const bounds = visibleBounds(shot, rgb);
+        if (!bounds) throw new Error('Nothing to capture');
+        const pad = Math.round(PADDING * scale);
+        const out = document.createElement('canvas');
+        out.width = bounds.width + pad * 2;
+        out.height = bounds.height + pad * 2;
+        const ctx = out.getContext('2d');
+        ctx.fillStyle = background;
+        ctx.fillRect(0, 0, out.width, out.height);
+        ctx.drawImage(shot, bounds.left, bounds.top, bounds.width, bounds.height, pad, pad, bounds.width, bounds.height);
+        return new Promise((resolve, reject) => {
+          out.toBlob((png) => (png ? resolve(png) : reject(new Error('PNG encoding failed'))), 'image/png');
+        });
       }
 
       // The post's text as typed: emoji come back from their images, short links in full.
@@ -1769,6 +1873,32 @@
         flash(btn, LINK, 'done', 'Copied');
       }
 
+      // The picture goes to the clipboard; if the browser refuses that, it is saved as a file.
+      async function takeScreenshot(btn) {
+        if (btn.dataset.busy === '1') return;
+        const article = btn.closest('article');
+        const meta = article && getPostUrl(article);
+        if (!meta) return flash(btn, SCREENSHOT, 'error', 'No post found');
+
+        btn.dataset.busy = '1';
+        try {
+          const png = renderPost(article);
+          try {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+            flash(btn, SCREENSHOT, 'done', 'Copied');
+          } catch (err) {
+            console.error('[X screenshot]', err);
+            triggerBlobDownload(await png, `${meta.username}_${meta.tweetId}.png`);
+            flash(btn, SCREENSHOT, 'done', 'Saved as a file; the clipboard refused it');
+          }
+        } catch (err) {
+          console.error('[X screenshot]', err);
+          flash(btn, SCREENSHOT, 'error', 'Could not take the screenshot');
+        } finally {
+          delete btn.dataset.busy;
+        }
+      }
+
       // Text and image go on the clipboard together: a chat app takes the image, a text field takes
       // the text, a rich editor (Gmail, Docs, Word) takes both from the HTML.
       async function copyContent(btn) {
@@ -1843,7 +1973,8 @@
         btn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          if (feature === LINK) copyLink(btn);
+          if (feature === SCREENSHOT) takeScreenshot(btn);
+          else if (feature === LINK) copyLink(btn);
           else copyContent(btn);
         });
         return slot;
