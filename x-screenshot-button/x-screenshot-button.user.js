@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         x-screenshot-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.4.7
+// @version      1.4.8
 // @description  Add a native-styled screenshot button next to Grok in each post's header on X/Twitter, which saves a clean, evenly padded picture of the post in the current theme to Downloads and copies it.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-screenshot-button
@@ -447,20 +447,57 @@
     return failed.size;
   }
 
-  // A still of a video: its current frame, else its poster.
-  function videoStill(video) {
-    if (video.readyState >= 2) {
-      const frame = document.createElement('canvas');
-      frame.width = video.videoWidth;
-      frame.height = video.videoHeight;
-      const ctx = frame.getContext('2d');
-      ctx.drawImage(video, 0, 0);
-      try {
-        ctx.getImageData(0, 0, 1, 1); // throws if the video's site forbids reading it
-        return frame;
-      } catch (err) {
-        // use the poster
+  // The frame a video shows, or null when the video's site forbids copying it.
+  function frameOf(video) {
+    const frame = document.createElement('canvas');
+    frame.width = video.videoWidth;
+    frame.height = video.videoHeight;
+    const ctx = frame.getContext('2d');
+    ctx.drawImage(video, 0, 0);
+    try {
+      ctx.getImageData(0, 0, 1, 1); // throws if the copy is forbidden
+      return frame;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  // The same frame from a copy of the video's file that may be read, or null. X's GIFs are plain files
+  // from another site, which the page can show but not copy.
+  async function frameFromFile(url, time) {
+    if (!url.startsWith('https:')) return null;
+    const blob = (await pageBlob(url)) || (await managerBlob(url));
+    if (!blob) return null;
+    const copy = document.createElement('video');
+    copy.muted = true;
+    copy.preload = 'auto';
+    const next = (name) =>
+      new Promise((resolve) => {
+        copy.addEventListener(name, () => resolve(true), { once: true });
+        copy.addEventListener('error', () => resolve(false), { once: true });
+        setTimeout(() => resolve(false), MEDIA_WAIT_MS);
+      });
+    const source = URL.createObjectURL(blob);
+    try {
+      const loaded = next('loadeddata');
+      copy.src = source;
+      if (!(await loaded)) return null;
+      if (time) {
+        const sought = next('seeked');
+        copy.currentTime = time;
+        if (!(await sought)) return null;
       }
+      return frameOf(copy);
+    } finally {
+      URL.revokeObjectURL(source);
+    }
+  }
+
+  // A still of a video: its current frame, else its poster.
+  async function videoStill(video) {
+    if (video.readyState >= 2) {
+      const frame = frameOf(video) || (await frameFromFile(video.currentSrc, video.currentTime));
+      if (frame) return frame;
     }
     if (!video.poster) return null;
     const poster = new Image();
@@ -470,10 +507,13 @@
 
   // The renderer hangs on X's streamed videos, so a still takes each one's place while it works.
   // Returns the function that puts the videos back.
-  function standInForVideos(article) {
+  async function standInForVideos(article) {
     const undo = [];
-    for (const video of article.querySelectorAll('video')) {
-      const still = videoStill(video);
+    const videos = [...article.querySelectorAll('video')];
+    // Every video's time is read now, before any wait.
+    const stills = await Promise.all(videos.map(videoStill));
+    for (const [i, video] of videos.entries()) {
+      const still = stills[i];
       if (!still) continue;
       const display = video.style.display;
       still.className = video.className;
@@ -550,7 +590,7 @@
       return loaded.get(url);
     };
 
-    const restoreVideos = standInForVideos(article);
+    const restoreVideos = await standInForVideos(article);
     let restoreText = () => {};
     let shot;
     let items = [];
