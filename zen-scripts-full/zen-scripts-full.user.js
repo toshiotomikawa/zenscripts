@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.9.6
+// @version      1.9.7
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -1831,7 +1831,7 @@
         'text-align text-indent text-shadow text-decoration-line text-decoration-color text-transform text-overflow ' +
         'white-space word-break overflow-wrap -webkit-line-clamp -webkit-box-orient -webkit-text-fill-color object-fit ' +
         'object-position transform transform-origin fill stroke stroke-width direction unicode-bidi aspect-ratio clip-path ' +
-        'mask-image mask-size mask-position mask-repeat filter mix-blend-mode isolation'
+        'mask-image mask-size mask-position mask-repeat filter mix-blend-mode isolation clip'
       ).split(' ');
 
       const ICONS = {

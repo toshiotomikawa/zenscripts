@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         x-screenshot-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.4.6
+// @version      1.4.7
 // @description  Add a native-styled screenshot button next to Grok in each post's header on X/Twitter, which saves a clean, evenly padded picture of the post in the current theme to Downloads and copies it.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-screenshot-button
@@ -63,7 +63,7 @@
     'text-align text-indent text-shadow text-decoration-line text-decoration-color text-transform text-overflow ' +
     'white-space word-break overflow-wrap -webkit-line-clamp -webkit-box-orient -webkit-text-fill-color object-fit ' +
     'object-position transform transform-origin fill stroke stroke-width direction unicode-bidi aspect-ratio clip-path ' +
-    'mask-image mask-size mask-position mask-repeat filter mix-blend-mode isolation'
+    'mask-image mask-size mask-position mask-repeat filter mix-blend-mode isolation clip'
   ).split(' ');
 
   // Outline icons on X's own 24x24 grid, drawn with a 2px round stroke like its other icons.
