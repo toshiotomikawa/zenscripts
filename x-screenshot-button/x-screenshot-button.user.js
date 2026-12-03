@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         x-screenshot-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.4.5
+// @version      1.4.6
 // @description  Add a native-styled screenshot button next to Grok in each post's header on X/Twitter, which saves a clean, evenly padded picture of the post in the current theme to Downloads and copies it.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-screenshot-button
@@ -171,6 +171,15 @@
       for (let next = node.nextElementSibling; next; next = next.nextElementSibling) hidden.add(next);
     }
     return hidden;
+  }
+
+  // Where the post's buttons end, from the post's top. The picture ends there: under a post on its own
+  // page, X keeps the room of what is left out and draws a line after it.
+  function buttonsEnd(article, hidden) {
+    const bar = getActionBar(article);
+    const parts = bar ? [...bar.querySelectorAll('button, a, svg')].filter((node) => !isHidden(node, hidden, article)) : [];
+    const box = article.getBoundingClientRect();
+    return parts.length ? Math.max(...parts.map((node) => node.getBoundingClientRect().bottom)) - box.top : box.height;
   }
 
   // The tight box around everything that differs from the background.
@@ -545,6 +554,7 @@
     let restoreText = () => {};
     let shot;
     let items = [];
+    let end;
     try {
       await loadImages(article);
       restoreText = keepTextWhole(article);
@@ -552,6 +562,7 @@
       // some Firefox setups leave pictures blank inside the renderer's drawing.
       markWashes(article);
       items = underlayItems(article, hidden, scale);
+      end = buttonsEnd(article, hidden);
       const context = await modernScreenshot.createContext(article, {
         autoDestruct: true,
         scale,
@@ -596,7 +607,10 @@
           return [under, await drawUnderlay(ctx, items, scale, picture)];
         })(),
       ]);
-      under.getContext('2d').drawImage(page, 0, 0, under.width, under.height);
+      const ctx = under.getContext('2d');
+      ctx.drawImage(page, 0, 0, under.width, under.height);
+      ctx.fillStyle = background;
+      ctx.fillRect(0, Math.ceil(end * scale), under.width, under.height);
       shot = under;
       report.missing = lost;
     } finally {
