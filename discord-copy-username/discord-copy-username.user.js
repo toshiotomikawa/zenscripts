@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         discord-copy-username
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.0.0
+// @version      1.0.1
 // @description  Add a copy button after the account username in Discord's moderator view (English or Portuguese).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/discord-copy-username
@@ -154,10 +154,10 @@
     const name = btn.parentElement.textContent.trim();
     if (!USERNAME.test(name)) return flash(btn, 'error', 'No username found');
     try {
-      await navigator.clipboard.writeText(name);
+      await navigator.clipboard.writeText(`@${name}`);
     } catch {
       try {
-        GM_setClipboard(name, 'text');
+        GM_setClipboard(`@${name}`, 'text');
       } catch (err) {
         console.error('[Discord copy username]', err);
         return flash(btn, 'error', 'Could not copy');

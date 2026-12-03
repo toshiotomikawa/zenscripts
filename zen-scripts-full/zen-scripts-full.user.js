@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.6.0
+// @version      1.6.1
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -195,10 +195,10 @@
         const name = btn.parentElement.textContent.trim();
         if (!USERNAME.test(name)) return flash(btn, 'error', 'No username found');
         try {
-          await navigator.clipboard.writeText(name);
+          await navigator.clipboard.writeText(`@${name}`);
         } catch {
           try {
-            GM_setClipboard(name, 'text');
+            GM_setClipboard(`@${name}`, 'text');
           } catch (err) {
             console.error('[Discord copy username]', err);
             return flash(btn, 'error', 'Could not copy');
