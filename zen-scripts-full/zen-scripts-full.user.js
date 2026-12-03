@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.9.3
+// @version      1.9.4
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -2259,8 +2259,8 @@
         }
         for (const { el, oneLine, nowrap, fit, clips } of loose) {
           if (oneLine) el.style.setProperty('white-space', nowrap, 'important');
-          // The boxes inside it are pinned to their screen widths too.
-          if (fit) for (const node of [el, ...el.querySelectorAll('*')]) node.setAttribute(FIT_ATTR, '');
+          // The boxes with text inside it are pinned to their screen widths too; a picture's box keeps its size.
+          if (fit) for (const node of [el, ...el.querySelectorAll('*')]) if (node.textContent.trim()) node.setAttribute(FIT_ATTR, '');
           if (clips) {
             el.style.setProperty('overflow', 'visible', 'important');
             el.style.setProperty('text-overflow', 'clip', 'important');

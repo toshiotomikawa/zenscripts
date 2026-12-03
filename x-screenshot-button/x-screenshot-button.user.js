@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         x-screenshot-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.4.3
+// @version      1.4.4
 // @description  Add a native-styled screenshot button next to Grok in each post's header on X/Twitter, which saves a clean, evenly padded picture of the post in the current theme to Downloads and copies it.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-screenshot-button
@@ -489,8 +489,8 @@
     }
     for (const { el, oneLine, nowrap, fit, clips } of loose) {
       if (oneLine) el.style.setProperty('white-space', nowrap, 'important');
-      // The boxes inside it are pinned to their screen widths too.
-      if (fit) for (const node of [el, ...el.querySelectorAll('*')]) node.setAttribute(FIT_ATTR, '');
+      // The boxes with text inside it are pinned to their screen widths too; a picture's box keeps its size.
+      if (fit) for (const node of [el, ...el.querySelectorAll('*')]) if (node.textContent.trim()) node.setAttribute(FIT_ATTR, '');
       if (clips) {
         el.style.setProperty('overflow', 'visible', 'important');
         el.style.setProperty('text-overflow', 'clip', 'important');
