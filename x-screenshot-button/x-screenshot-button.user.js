@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         x-screenshot-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.3.0
+// @version      1.4.0
 // @description  Add a native-styled screenshot button next to Grok in each post's header on X/Twitter, which saves a clean, evenly padded picture of the post in the current theme to Downloads and copies it.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-screenshot-button
@@ -40,6 +40,9 @@
   // The renderer draws again, about 0.1 s apart, once for each picture, because Firefox can leave
   // pictures out of the first drawing. This many times is the most it needs to wait.
   const MAX_REDRAWS = 5;
+  // Marks, while a picture is taken, what the underlay paints instead of the render.
+  const UNDER_ATTR = 'data-x-screenshot-under';
+  const BLANK_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   // The styles that change how a post looks. Copying every computed style made the page stutter.
   const STYLE_PROPS = (
     'display position top right bottom left z-index box-sizing width height min-width min-height max-width max-height ' +
@@ -282,80 +285,128 @@
     return boxes;
   }
 
-  // True when the part of the drawing where a picture belongs holds one flat colour: it never painted.
-  function isFlat(ctx, left, top, width, height) {
-    left = Math.max(0, Math.floor(left));
-    top = Math.max(0, Math.floor(top));
-    width = Math.min(ctx.canvas.width - left, Math.floor(width));
-    height = Math.min(ctx.canvas.height - top, Math.floor(height));
-    if (width < 4 || height < 4) return false;
-    const data = ctx.getImageData(left, top, width, height).data;
-    const first = ((Math.floor(height * 0.05) * width + Math.floor(width * 0.05)) * 4) | 0;
-    let same = 0;
-    let total = 0;
-    for (let row = 0; row < 10; row++) {
-      for (let col = 0; col < 10; col++) {
-        const y = Math.floor(height * (0.05 + row * 0.1));
-        const x = Math.floor(width * (0.05 + col * 0.1));
-        const i = (y * width + x) * 4;
-        let diff = 0;
-        for (let c = 0; c < 4; c++) {
-          const d = data[i + c] - data[first + c];
-          diff = d > diff ? d : -d > diff ? -d : diff;
-        }
-        if (diff <= EMPTY_TOLERANCE) same++;
-        total++;
-      }
+  // Where a picture of natural size w x h lands in a box, for a CSS object-fit or background-size
+  // value and a position such as "50% 50%".
+  function fitPicture(box, w, h, fit, position) {
+    let [dw, dh] = [w, h];
+    if (!w || !h || fit === 'fill') {
+      [dw, dh] = [box.width, box.height];
+    } else if (fit === 'cover' || fit === 'contain' || fit === 'scale-down') {
+      let k = (fit === 'cover' ? Math.max : Math.min)(box.width / w, box.height / h);
+      if (fit === 'scale-down') k = Math.min(k, 1);
+      [dw, dh] = [w * k, h * k];
+    } else if (fit && fit !== 'none') {
+      const [sw, sh = 'auto'] = fit.split(' ');
+      const size = (v, full) => (v === 'auto' ? null : v.endsWith('%') ? (parseFloat(v) / 100) * full : parseFloat(v));
+      const fw = size(sw, box.width);
+      const fh = size(sh, box.height);
+      dw = fw ?? (fh === null ? w : (w * fh) / h);
+      dh = fh ?? (fw === null ? h : (h * fw) / w);
     }
-    return same >= total * 0.9;
+    const [px, py = '50%'] = (position || '50% 50%').split(' ');
+    const place = (v, free) => (v.endsWith('%') ? (parseFloat(v) / 100) * free : parseFloat(v) || 0);
+    return { x: box.left + place(px, box.width - dw), y: box.top + place(py, box.height - dh), width: dw, height: dh };
   }
 
-  // Paints, from the loaded copy, every picture the renderer left blank, clipped as it is on screen.
-  // Returns how many could not be loaded at all.
-  async function repaintPictures(shot, article, hidden, scale, picture) {
-    const ctx = shot.getContext('2d');
-    const origin = article.getBoundingClientRect();
-    let missing = 0;
-    for (const img of article.querySelectorAll('img')) {
-      const url = img.currentSrc || img.src;
-      if (!url || isHidden(img, hidden, article)) continue;
-      const boxes = clipBoxes(img, article);
-      let [left, top, right, bottom] = [-Infinity, -Infinity, Infinity, Infinity];
-      for (const { rect } of boxes) {
-        left = Math.max(left, rect.left);
-        top = Math.max(top, rect.top);
-        right = Math.min(right, rect.right);
-        bottom = Math.min(bottom, rect.bottom);
+  // The filters and opacity the page gives a node, its own and its ancestors', up to the post.
+  function looks(node, article, scale) {
+    const filters = [];
+    let opacity = 1;
+    for (; node && node !== article.parentElement; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.filter && style.filter !== 'none') filters.unshift(style.filter);
+      opacity *= parseFloat(style.opacity);
+    }
+    // Lengths such as a blur's radius grow with the drawing.
+    const filter = filters.join(' ').replace(/(-?[\d.]+)px/g, (m, n) => `${n * scale}px`) || 'none';
+    return { filter, opacity };
+  }
+
+  const isClear = (color) => color === 'transparent' || /^rgba\(.*,\s*0\)$/.test(color);
+  const firstLayer = (value) => value.split(',')[0].trim();
+
+  // What paints under the post's pictures, in the page's painting order: each picture and video
+  // still, and every background colour that paints before one and overlaps it. Each element is
+  // tagged, so its copy in the render can leave that part out; whatever paints after a picture
+  // (play buttons, labels, warnings) stays in the render, on top.
+  function underlayItems(article, hidden, scale) {
+    const nodes = [article, ...article.querySelectorAll('*')].filter(
+      (node) => node.tagName !== 'VIDEO' && !isHidden(node, hidden, article)
+    );
+    const items = [];
+    const pictures = [];
+    for (const node of nodes) {
+      const style = getComputedStyle(node);
+      let item = null;
+      if (node.tagName === 'IMG') {
+        const url = node.currentSrc || node.src;
+        if (url) item = { url, fit: style.objectFit, position: style.objectPosition };
+      } else if (node.tagName === 'CANVAS') {
+        item = { still: node, fit: style.objectFit, position: style.objectPosition };
+      } else {
+        const url = /url\("?(.*?)"?\)/.exec(style.backgroundImage)?.[1];
+        if (url) item = { url, fit: firstLayer(style.backgroundSize), position: firstLayer(style.backgroundPosition) };
       }
-      if (right - left < 2 || bottom - top < 2) continue;
-      const at = (x, y) => [(x - origin.left) * scale, (y - origin.top) * scale];
-      const [sx, sy] = at(left, top);
-      if (!isFlat(ctx, sx, sy, (right - left) * scale, (bottom - top) * scale)) continue;
-      const pic = await picture(url);
-      if (!pic) {
-        missing++;
+      if (!item) continue;
+      const look = looks(node, article, scale);
+      if (look.opacity > 0) pictures.push({ node, rect: node.getBoundingClientRect(), item: { ...item, ...look, node } });
+    }
+    const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    for (const node of nodes) {
+      const color = getComputedStyle(node).backgroundColor;
+      const rect = node.getBoundingClientRect();
+      const under =
+        !isClear(color) &&
+        pictures.some(
+          (p) =>
+            (p.node === node || node.compareDocumentPosition(p.node) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+            overlaps(rect, p.rect)
+        );
+      if (under) items.push({ node, color, ...looks(node, article, scale) });
+      const own = pictures.find((p) => p.node === node);
+      if (own) items.push(own.item);
+      if (under || own) node.setAttribute(UNDER_ATTR, '');
+    }
+    return items;
+  }
+
+  // Draws the underlay, each part clipped and filtered as on screen. Returns how many pictures could
+  // not be loaded.
+  async function drawUnderlay(ctx, items, article, scale, picture) {
+    const origin = article.getBoundingClientRect();
+    const at = (x, y) => [(x - origin.left) * scale, (y - origin.top) * scale];
+    const loads = items.map((item) => (item.url ? picture(item.url) : null));
+    const failed = new Set();
+    for (const [i, item] of items.entries()) {
+      const pic = item.still || (item.url && (await loads[i])?.image);
+      if (item.url && !pic) {
+        failed.add(item.url);
         continue;
       }
-      // Fitted the way the page shows it: whole when the page says so, else filling its box.
-      const box = boxes[0].rect;
-      const { naturalWidth: w, naturalHeight: h } = pic.image;
-      let [dw, dh] = [box.width, box.height];
-      if (w && h) {
-        const k = (getComputedStyle(img).objectFit === 'contain' ? Math.min : Math.max)(box.width / w, box.height / h);
-        [dw, dh] = [w * k, h * k];
-      }
       ctx.save();
-      for (const { rect, radius } of boxes) {
+      for (const { rect, radius } of clipBoxes(item.node, article)) {
         const [x, y] = at(rect.left, rect.top);
         ctx.beginPath();
         ctx.roundRect(x, y, rect.width * scale, rect.height * scale, radius * scale);
         ctx.clip();
       }
-      const [dx, dy] = at(box.left + (box.width - dw) / 2, box.top + (box.height - dh) / 2);
-      ctx.drawImage(pic.image, dx, dy, dw * scale, dh * scale);
+      ctx.filter = item.filter;
+      ctx.globalAlpha = Math.min(1, item.opacity);
+      const box = item.node.getBoundingClientRect();
+      if (item.color) {
+        ctx.fillStyle = item.color;
+        const [x, y] = at(box.left, box.top);
+        ctx.fillRect(x, y, box.width * scale, box.height * scale);
+      } else {
+        const w = pic.naturalWidth ?? pic.width;
+        const h = pic.naturalHeight ?? pic.height;
+        const place = fitPicture(box, w, h, item.fit, item.position);
+        const [x, y] = at(place.x, place.y);
+        ctx.drawImage(pic, x, y, place.width * scale, place.height * scale);
+      }
       ctx.restore();
     }
-    return missing;
+    return failed.size;
   }
 
   // A still of a video: its current frame, else its poster.
@@ -448,7 +499,7 @@
     const hidden = getHiddenNodes(article);
     const background = getComputedStyle(document.body).backgroundColor;
     const scale = Math.max(2, window.devicePixelRatio || 1);
-    // Each picture is loaded once, for the renderer and for the repaint after it.
+    // Each picture is loaded once.
     const loaded = new Map();
     const picture = (url) => {
       if (!loaded.has(url)) loaded.set(url, loadPicture(url));
@@ -458,13 +509,16 @@
     const restoreVideos = standInForVideos(article);
     let restoreText = () => {};
     let shot;
+    let items = [];
     try {
       await loadImages(article);
       restoreText = keepTextWhole(article);
+      // Pictures are drawn straight onto the canvas, under a render of the post without them:
+      // some Firefox setups leave pictures blank inside the renderer's drawing.
+      items = underlayItems(article, hidden, scale);
       const context = await modernScreenshot.createContext(article, {
         autoDestruct: true,
         scale,
-        backgroundColor: background,
         timeout: MEDIA_WAIT_MS,
         fetchFn: (url) => picture(url).then((pic) => (pic ? pic.dataUrl : false)),
         // Copying only the styles that show keeps it quick.
@@ -472,14 +526,41 @@
         filter: (node) =>
           node.nodeType !== Node.ELEMENT_NODE ||
           !(node.tagName === 'VIDEO' || hidden.has(node) || isAltBadge(node)),
+        // The underlay holds the pictures and the backgrounds under them, so the render leaves them out.
+        // Pictures keep their place; a canvas arrives here as a picture too.
+        onCloneEachNode: (clone) => {
+          if (clone.nodeType !== Node.ELEMENT_NODE) return;
+          if (clone.tagName === 'IMG') {
+            clone.removeAttribute('srcset');
+            clone.src = BLANK_PIXEL;
+            clone.style.setProperty('visibility', 'hidden', 'important');
+          } else if (clone.hasAttribute(UNDER_ATTR)) {
+            clone.style.setProperty('background-image', 'none', 'important');
+            clone.style.setProperty('background-color', 'transparent', 'important');
+          }
+        },
         onCreateForeignObjectSvg: () => {
           context.drawImageCount = Math.min(context.drawImageCount, MAX_REDRAWS);
         },
       });
-      shot = await modernScreenshot.domToCanvas(context);
-      // Some Firefox setups leave pictures blank inside the drawing; they are painted on top.
-      report.missing = await repaintPictures(shot, article, hidden, scale, picture);
+      const [page, [under, lost]] = await Promise.all([
+        modernScreenshot.domToCanvas(context),
+        (async () => {
+          const under = document.createElement('canvas');
+          const box = article.getBoundingClientRect();
+          under.width = Math.round(box.width * scale);
+          under.height = Math.round(box.height * scale);
+          const ctx = under.getContext('2d');
+          ctx.fillStyle = background;
+          ctx.fillRect(0, 0, under.width, under.height);
+          return [under, await drawUnderlay(ctx, items, article, scale, picture)];
+        })(),
+      ]);
+      under.getContext('2d').drawImage(page, 0, 0, under.width, under.height);
+      shot = under;
+      report.missing = lost;
     } finally {
+      for (const node of article.querySelectorAll(`[${UNDER_ATTR}]`)) node.removeAttribute(UNDER_ATTR);
       restoreText();
       restoreVideos();
     }
