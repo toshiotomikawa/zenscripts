@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         x-screenshot-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.4.0
+// @version      1.4.1
 // @description  Add a native-styled screenshot button next to Grok in each post's header on X/Twitter, which saves a clean, evenly padded picture of the post in the current theme to Downloads and copies it.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-screenshot-button
@@ -328,8 +328,16 @@
   // What paints under the post's pictures, in the page's painting order: each picture and video
   // still, and every background colour that paints before one and overlaps it. Each element is
   // tagged, so its copy in the render can leave that part out; whatever paints after a picture
-  // (play buttons, labels, warnings) stays in the render, on top.
+  // (play buttons, labels, warnings) stays in the render, on top. Every place is measured here, at
+  // once and relative to the post, so scrolling while pictures load cannot move them.
   function underlayItems(article, hidden, scale) {
+    const origin = article.getBoundingClientRect();
+    const local = (rect) => ({
+      left: rect.left - origin.left,
+      top: rect.top - origin.top,
+      width: rect.width,
+      height: rect.height,
+    });
     const nodes = [article, ...article.querySelectorAll('*')].filter(
       (node) => node.tagName !== 'VIDEO' && !isHidden(node, hidden, article)
     );
@@ -347,7 +355,7 @@
         const url = /url\("?(.*?)"?\)/.exec(style.backgroundImage)?.[1];
         if (url) item = { url, fit: firstLayer(style.backgroundSize), position: firstLayer(style.backgroundPosition) };
       }
-      if (!item) continue;
+      if (!item || style.visibility === 'hidden') continue;
       const look = looks(node, article, scale);
       if (look.opacity > 0) pictures.push({ node, rect: node.getBoundingClientRect(), item: { ...item, ...look, node } });
     }
@@ -362,19 +370,24 @@
             (p.node === node || node.compareDocumentPosition(p.node) & Node.DOCUMENT_POSITION_FOLLOWING) &&
             overlaps(rect, p.rect)
         );
-      if (under) items.push({ node, color, ...looks(node, article, scale) });
       const own = pictures.find((p) => p.node === node);
-      if (own) items.push(own.item);
-      if (under || own) node.setAttribute(UNDER_ATTR, '');
+      if (under || own) {
+        const place = {
+          box: local(rect),
+          clips: clipBoxes(node, article).map(({ rect: clip, radius }) => ({ rect: local(clip), radius })),
+        };
+        if (under) items.push({ color, ...looks(node, article, scale), ...place });
+        if (own) items.push({ ...own.item, ...place });
+        node.setAttribute(UNDER_ATTR, '');
+      }
     }
     return items;
   }
 
   // Draws the underlay, each part clipped and filtered as on screen. Returns how many pictures could
   // not be loaded.
-  async function drawUnderlay(ctx, items, article, scale, picture) {
-    const origin = article.getBoundingClientRect();
-    const at = (x, y) => [(x - origin.left) * scale, (y - origin.top) * scale];
+  async function drawUnderlay(ctx, items, scale, picture) {
+    const at = (x, y) => [x * scale, y * scale];
     const loads = items.map((item) => (item.url ? picture(item.url) : null));
     const failed = new Set();
     for (const [i, item] of items.entries()) {
@@ -384,7 +397,7 @@
         continue;
       }
       ctx.save();
-      for (const { rect, radius } of clipBoxes(item.node, article)) {
+      for (const { rect, radius } of item.clips) {
         const [x, y] = at(rect.left, rect.top);
         ctx.beginPath();
         ctx.roundRect(x, y, rect.width * scale, rect.height * scale, radius * scale);
@@ -392,7 +405,7 @@
       }
       ctx.filter = item.filter;
       ctx.globalAlpha = Math.min(1, item.opacity);
-      const box = item.node.getBoundingClientRect();
+      const { box } = item;
       if (item.color) {
         ctx.fillStyle = item.color;
         const [x, y] = at(box.left, box.top);
@@ -548,18 +561,20 @@
         (async () => {
           const under = document.createElement('canvas');
           const box = article.getBoundingClientRect();
-          under.width = Math.round(box.width * scale);
-          under.height = Math.round(box.height * scale);
+          // Sized as the renderer sizes its canvas, so neither is stretched to fit the other.
+          under.width = Math.floor(box.width * scale);
+          under.height = Math.floor(box.height * scale);
           const ctx = under.getContext('2d');
           ctx.fillStyle = background;
           ctx.fillRect(0, 0, under.width, under.height);
-          return [under, await drawUnderlay(ctx, items, article, scale, picture)];
+          return [under, await drawUnderlay(ctx, items, scale, picture)];
         })(),
       ]);
       under.getContext('2d').drawImage(page, 0, 0, under.width, under.height);
       shot = under;
       report.missing = lost;
     } finally {
+      article.removeAttribute(UNDER_ATTR);
       for (const node of article.querySelectorAll(`[${UNDER_ATTR}]`)) node.removeAttribute(UNDER_ATTR);
       restoreText();
       restoreVideos();
