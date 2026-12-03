@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.9.1
+// @version      1.9.2
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -2131,9 +2131,10 @@
         }
         const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
         for (const node of nodes) {
-          const color = getComputedStyle(node).backgroundColor;
+          const { backgroundColor: color, visibility } = getComputedStyle(node);
           const rect = node.getBoundingClientRect();
           const under =
+            visibility !== 'hidden' &&
             !isClear(color) &&
             pictures.some(
               (p) =>
