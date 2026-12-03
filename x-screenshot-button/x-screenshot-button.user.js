@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         x-screenshot-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.0.0
-// @description  Add a native-styled screenshot button next to Grok in each post's header on X/Twitter, which copies a clean, evenly padded picture of the post in the current theme.
+// @version      1.1.0
+// @description  Add a native-styled screenshot button next to Grok in each post's header on X/Twitter, which saves a clean, evenly padded picture of the post in the current theme to Downloads and copies it.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-screenshot-button
 // @supportURL   https://github.com/toshiotomikawa/zenscripts/issues
@@ -33,6 +33,26 @@
   const PADDING = 24;
   // How far a pixel may differ from the background and still count as empty.
   const EMPTY_TOLERANCE = 6;
+  // The longest wait for a picture or video that does not load.
+  const MEDIA_WAIT_MS = 3000;
+  // The styles that change how a post looks. Copying every computed style made the page stutter.
+  const STYLE_PROPS = (
+    'display position top right bottom left z-index box-sizing width height min-width min-height max-width max-height ' +
+    'margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left ' +
+    'flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self align-content justify-content ' +
+    'justify-items order row-gap column-gap grid-template-columns grid-template-rows grid-column grid-row overflow-x ' +
+    'overflow-y float clear vertical-align color background-color background-image background-size background-position ' +
+    'background-repeat background-clip opacity visibility box-shadow ' +
+    'border-top-width border-right-width border-bottom-width border-left-width ' +
+    'border-top-style border-right-style border-bottom-style border-left-style ' +
+    'border-top-color border-right-color border-bottom-color border-left-color ' +
+    'border-top-left-radius border-top-right-radius border-bottom-left-radius border-bottom-right-radius ' +
+    'font-family font-size font-weight font-style font-feature-settings font-variant-numeric line-height letter-spacing ' +
+    'text-align text-indent text-shadow text-decoration-line text-decoration-color text-transform text-overflow ' +
+    'white-space word-break overflow-wrap -webkit-line-clamp -webkit-box-orient -webkit-text-fill-color object-fit ' +
+    'object-position transform transform-origin fill stroke stroke-width direction unicode-bidi aspect-ratio clip-path ' +
+    'mask-image mask-size mask-position mask-repeat filter mix-blend-mode isolation'
+  ).split(' ');
 
   // Outline icons on X's own 24x24 grid, drawn with a 2px round stroke like its other icons.
   const ICONS = {
@@ -150,13 +170,16 @@
     let right = -1;
     let top = height;
     let bottom = -1;
+    // No global such as Math inside the loop: a userscript manager makes each lookup slow enough
+    // to freeze the page for seconds.
+    const differs = (value, base) => value - base > EMPTY_TOLERANCE || base - value > EMPTY_TOLERANCE;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const i = (y * width + x) * 4;
         if (
-          Math.abs(data[i] - br) > EMPTY_TOLERANCE ||
-          Math.abs(data[i + 1] - bg) > EMPTY_TOLERANCE ||
-          Math.abs(data[i + 2] - bb) > EMPTY_TOLERANCE ||
+          differs(data[i], br) ||
+          differs(data[i + 1], bg) ||
+          differs(data[i + 2], bb) ||
           data[i + 3] < 255 - EMPTY_TOLERANCE
         ) {
           if (x < left) left = x;
@@ -169,17 +192,105 @@
     return right < 0 ? null : { left, top, width: right - left + 1, height: bottom - top + 1 };
   }
 
+  // A picture as a data URL, read from the browser's cache. The renderer's own fetch skips that
+  // cache inside a userscript manager and takes over half a second for each picture.
+  function readImage(url) {
+    return new Promise((resolve) => {
+      const request = new XMLHttpRequest();
+      const fail = () => resolve(false); // the renderer then fetches it itself
+      request.open('GET', url);
+      request.responseType = 'blob';
+      request.timeout = MEDIA_WAIT_MS;
+      request.onload = () => {
+        if (request.status !== 200) return fail();
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = fail;
+        reader.readAsDataURL(request.response);
+      };
+      request.onerror = request.ontimeout = fail;
+      request.send();
+    });
+  }
+
+  // A still of a video: its current frame, else its poster.
+  function videoStill(video) {
+    if (video.readyState >= 2) {
+      const frame = document.createElement('canvas');
+      frame.width = video.videoWidth;
+      frame.height = video.videoHeight;
+      const ctx = frame.getContext('2d');
+      ctx.drawImage(video, 0, 0);
+      try {
+        ctx.getImageData(0, 0, 1, 1); // throws if the video's site forbids reading it
+        return frame;
+      } catch (err) {
+        // use the poster
+      }
+    }
+    if (!video.poster) return null;
+    const poster = new Image();
+    poster.src = video.poster;
+    return poster;
+  }
+
+  // The renderer hangs on X's streamed videos, so a still takes each one's place while it works.
+  // Returns the function that puts the videos back.
+  function standInForVideos(article) {
+    const undo = [];
+    for (const video of article.querySelectorAll('video')) {
+      const still = videoStill(video);
+      if (!still) continue;
+      const display = video.style.display;
+      still.className = video.className;
+      still.style.cssText = video.style.cssText;
+      still.style.objectFit = getComputedStyle(video).objectFit;
+      video.after(still);
+      video.style.display = 'none';
+      undo.push(() => {
+        still.remove();
+        video.style.display = display;
+      });
+    }
+    return () => undo.forEach((fn) => fn());
+  }
+
+  // Loads the pictures X has not loaded yet, without waiting for ever.
+  function loadImages(article) {
+    const loads = Array.from(article.querySelectorAll('img'), (img) => {
+      img.loading = 'eager';
+      return img.decode().catch(() => {});
+    });
+    return Promise.race([Promise.all(loads), new Promise((resolve) => setTimeout(resolve, MEDIA_WAIT_MS))]);
+  }
+
   // A picture of the post alone, in the page's own theme, with the same space on every side.
   async function renderPost(article) {
+    // Let the button show it is busy before the heavy work starts.
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
     const hidden = getHiddenNodes(article);
     const background = getComputedStyle(document.body).backgroundColor;
     const scale = Math.max(2, window.devicePixelRatio || 1);
 
-    const shot = await modernScreenshot.domToCanvas(article, {
-      scale,
-      backgroundColor: background,
-      filter: (node) => node.nodeType !== Node.ELEMENT_NODE || !(hidden.has(node) || isAltBadge(node)),
-    });
+    const restoreVideos = standInForVideos(article);
+    let shot;
+    try {
+      await loadImages(article);
+      shot = await modernScreenshot.domToCanvas(article, {
+        scale,
+        backgroundColor: background,
+        timeout: MEDIA_WAIT_MS,
+        fetchFn: readImage,
+        // The two settings that keep it quick: no redraw pauses, and only the styles that show.
+        features: { fixSvgXmlDecode: false },
+        includeStyleProperties: STYLE_PROPS,
+        filter: (node) =>
+          node.nodeType !== Node.ELEMENT_NODE ||
+          !(node.tagName === 'VIDEO' || hidden.has(node) || isAltBadge(node)),
+      });
+    } finally {
+      restoreVideos();
+    }
 
     const rgb = background.match(/\d+/g).map(Number);
     const bounds = visibleBounds(shot, rgb);
@@ -243,7 +354,7 @@
     );
   }
 
-  // The picture goes to the clipboard; if the browser refuses that, it is saved as a file.
+  // The picture is saved to the downloads folder and copied to the clipboard.
   async function takeScreenshot(btn) {
     if (btn.dataset.busy === '1') return;
     const article = btn.closest('article');
@@ -251,16 +362,19 @@
     if (!meta) return flash(btn, 'error', 'No post found');
 
     btn.dataset.busy = '1';
-    try {
-      const png = renderPost(article);
-      try {
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-        flash(btn, 'done', 'Copied');
-      } catch (err) {
+    const png = renderPost(article);
+    // The clipboard is asked inside the click, with the picture still to come, or the browser refuses.
+    const copied = (async () => navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]))().then(
+      () => true,
+      (err) => {
         console.error('[X screenshot]', err);
-        saveFile(await png, `${meta.username}_${meta.tweetId}.png`);
-        flash(btn, 'done', 'Saved as a file; the clipboard refused it');
+        return false;
       }
+    );
+    try {
+      saveFile(await png, `${meta.username}_${meta.tweetId}.png`);
+      if (await copied) flash(btn, 'done', 'Saved and copied');
+      else flash(btn, 'error', 'Saved, but the clipboard refused it');
     } catch (err) {
       console.error('[X screenshot]', err);
       flash(btn, 'error', 'Could not take the screenshot');
