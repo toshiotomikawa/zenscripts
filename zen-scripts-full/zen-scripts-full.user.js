@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.7.0
+// @version      1.8.0
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -37,6 +37,7 @@
 // @connect      cdn.syndication.twimg.com
 // @connect      api.fxtwitter.com
 // @connect      video.twimg.com
+// @connect      twimg.com
 // ==/UserScript==
 
 (function () {
@@ -1966,25 +1967,165 @@
         return right < 0 ? null : { left, top, width: right - left + 1, height: bottom - top + 1 };
       }
 
-      // A picture as a data URL, read from the browser's cache. The renderer's own fetch skips that
-      // cache inside a userscript manager and takes over half a second for each picture.
-      function readImage(url) {
+      // A picture's bytes. The page's own request is quick, since it uses the browser's cache; when the
+      // page cannot have the picture, Tampermonkey asks for it, which no page policy or add-on can block.
+      function pageBlob(url) {
         return new Promise((resolve) => {
           const request = new XMLHttpRequest();
-          const fail = () => resolve(false); // the renderer then fetches it itself
-          request.open('GET', url);
+          const fail = () => resolve(null);
+          try {
+            request.open('GET', url);
+          } catch (err) {
+            return fail();
+          }
           request.responseType = 'blob';
           request.timeout = MEDIA_WAIT_MS;
-          request.onload = () => {
-            if (request.status !== 200) return fail();
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result);
-            reader.onerror = fail;
-            reader.readAsDataURL(request.response);
-          };
+          request.onload = () => (request.status === 200 && request.response?.size ? resolve(request.response) : fail());
           request.onerror = request.ontimeout = fail;
           request.send();
         });
+      }
+
+      function managerBlob(url) {
+        return new Promise((resolve) => {
+          const fail = () => resolve(null);
+          try {
+            GM_xmlhttpRequest({
+              method: 'GET',
+              url,
+              responseType: 'blob',
+              timeout: MEDIA_WAIT_MS,
+              onload: (res) => (res.status === 200 && res.response?.size ? resolve(res.response) : fail()),
+              onerror: fail,
+              ontimeout: fail,
+            });
+          } catch (err) {
+            fail();
+          }
+        });
+      }
+
+      function dataUrlOf(blob) {
+        return new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(blob);
+        });
+      }
+
+      // A picture that really decodes, as a data URL and a drawable image, or null. A request can succeed
+      // and still bring back nothing the browser can draw, so a picture counts only once it decodes.
+      async function loadPicture(url) {
+        for (const [route, get] of [['page', pageBlob], ['manager', managerBlob]]) {
+          const blob = await get(url);
+          const dataUrl = blob && (await dataUrlOf(blob));
+          if (!dataUrl) continue;
+          const image = new Image();
+          image.src = dataUrl;
+          try {
+            await image.decode();
+          } catch (err) {
+            continue;
+          }
+          return { dataUrl, image, route };
+        }
+        return null;
+      }
+
+      function isHidden(node, hidden, article) {
+        for (; node && node !== article; node = node.parentElement) {
+          if (hidden.has(node) || isAltBadge(node)) return true;
+        }
+        return false;
+      }
+
+      // The boxes that clip a picture on screen (its own and every ancestor that hides overflow), with
+      // their rounded corners, from the picture outwards.
+      function clipBoxes(img, article) {
+        const boxes = [];
+        for (let node = img; node && node !== article.parentElement; node = node.parentElement) {
+          const style = getComputedStyle(node);
+          if (node !== img && style.overflowX === 'visible') continue;
+          boxes.push({ rect: node.getBoundingClientRect(), radius: parseFloat(style.borderTopLeftRadius) || 0 });
+        }
+        return boxes;
+      }
+
+      // True when the part of the drawing where a picture belongs holds one flat colour: it never painted.
+      function isFlat(ctx, left, top, width, height) {
+        left = Math.max(0, Math.floor(left));
+        top = Math.max(0, Math.floor(top));
+        width = Math.min(ctx.canvas.width - left, Math.floor(width));
+        height = Math.min(ctx.canvas.height - top, Math.floor(height));
+        if (width < 4 || height < 4) return false;
+        const data = ctx.getImageData(left, top, width, height).data;
+        const first = ((Math.floor(height * 0.05) * width + Math.floor(width * 0.05)) * 4) | 0;
+        let same = 0;
+        let total = 0;
+        for (let row = 0; row < 10; row++) {
+          for (let col = 0; col < 10; col++) {
+            const y = Math.floor(height * (0.05 + row * 0.1));
+            const x = Math.floor(width * (0.05 + col * 0.1));
+            const i = (y * width + x) * 4;
+            let diff = 0;
+            for (let c = 0; c < 4; c++) {
+              const d = data[i + c] - data[first + c];
+              diff = d > diff ? d : -d > diff ? -d : diff;
+            }
+            if (diff <= EMPTY_TOLERANCE) same++;
+            total++;
+          }
+        }
+        return same >= total * 0.9;
+      }
+
+      // Paints, from the loaded copy, every picture the renderer left blank, clipped as it is on screen.
+      // Returns how many could not be loaded at all.
+      async function repaintPictures(shot, article, hidden, scale, picture) {
+        const ctx = shot.getContext('2d');
+        const origin = article.getBoundingClientRect();
+        let missing = 0;
+        for (const img of article.querySelectorAll('img')) {
+          const url = img.currentSrc || img.src;
+          if (!url || isHidden(img, hidden, article)) continue;
+          const boxes = clipBoxes(img, article);
+          let [left, top, right, bottom] = [-Infinity, -Infinity, Infinity, Infinity];
+          for (const { rect } of boxes) {
+            left = Math.max(left, rect.left);
+            top = Math.max(top, rect.top);
+            right = Math.min(right, rect.right);
+            bottom = Math.min(bottom, rect.bottom);
+          }
+          if (right - left < 2 || bottom - top < 2) continue;
+          const at = (x, y) => [(x - origin.left) * scale, (y - origin.top) * scale];
+          const [sx, sy] = at(left, top);
+          if (!isFlat(ctx, sx, sy, (right - left) * scale, (bottom - top) * scale)) continue;
+          const pic = await picture(url);
+          if (!pic) {
+            missing++;
+            continue;
+          }
+          // Fitted the way the page shows it: whole when the page says so, else filling its box.
+          const box = boxes[0].rect;
+          const { naturalWidth: w, naturalHeight: h } = pic.image;
+          let [dw, dh] = [box.width, box.height];
+          if (w && h) {
+            const k = (getComputedStyle(img).objectFit === 'contain' ? Math.min : Math.max)(box.width / w, box.height / h);
+            [dw, dh] = [w * k, h * k];
+          }
+          ctx.save();
+          for (const { rect, radius } of boxes) {
+            const [x, y] = at(rect.left, rect.top);
+            ctx.beginPath();
+            ctx.roundRect(x, y, rect.width * scale, rect.height * scale, radius * scale);
+            ctx.clip();
+          }
+          const [dx, dy] = at(box.left + (box.width - dw) / 2, box.top + (box.height - dh) / 2);
+          ctx.drawImage(pic.image, dx, dy, dw * scale, dh * scale);
+          ctx.restore();
+        }
+        return missing;
       }
 
       // A still of a video: its current frame, else its poster.
@@ -2071,12 +2212,18 @@
       }
 
       // A picture of the post alone, in the page's own theme, with the same space on every side.
-      async function renderPost(article) {
+      async function renderPost(article, report) {
         // Let the button show it is busy before the heavy work starts.
         await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
         const hidden = getHiddenNodes(article);
         const background = getComputedStyle(document.body).backgroundColor;
         const scale = Math.max(2, window.devicePixelRatio || 1);
+        // Each picture is loaded once, for the renderer and for the repaint after it.
+        const loaded = new Map();
+        const picture = (url) => {
+          if (!loaded.has(url)) loaded.set(url, loadPicture(url));
+          return loaded.get(url);
+        };
 
         const restoreVideos = standInForVideos(article);
         let restoreText = () => {};
@@ -2089,7 +2236,7 @@
             scale,
             backgroundColor: background,
             timeout: MEDIA_WAIT_MS,
-            fetchFn: readImage,
+            fetchFn: (url) => picture(url).then((pic) => (pic ? pic.dataUrl : false)),
             // Copying only the styles that show keeps it quick.
             includeStyleProperties: STYLE_PROPS,
             filter: (node) =>
@@ -2100,6 +2247,8 @@
             },
           });
           shot = await modernScreenshot.domToCanvas(context);
+          // Some Firefox setups leave pictures blank inside the drawing; they are painted on top.
+          report.missing = await repaintPictures(shot, article, hidden, scale, picture);
         } finally {
           restoreText();
           restoreVideos();
@@ -2242,7 +2391,8 @@
         if (!meta) return flash(btn, SCREENSHOT, 'error', 'No post found');
 
         btn.dataset.busy = '1';
-        const png = renderPost(article);
+        const report = { missing: 0 };
+        const png = renderPost(article, report);
         // The clipboard is asked inside the click, with the picture still to come, or the browser refuses.
         const copied = (async () => navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]))().then(
           () => true,
@@ -2253,8 +2403,9 @@
         );
         try {
           triggerBlobDownload(await png, `${meta.username}_${meta.tweetId}.png`);
-          if (await copied) flash(btn, SCREENSHOT, 'done', 'Saved and copied');
-          else flash(btn, SCREENSHOT, 'error', 'Saved, but the clipboard refused it');
+          const lost = report.missing ? ` (${report.missing} picture${report.missing > 1 ? 's' : ''} missing)` : '';
+          if (await copied) flash(btn, SCREENSHOT, lost ? 'error' : 'done', `Saved and copied${lost}`);
+          else flash(btn, SCREENSHOT, 'error', `Saved, but the clipboard refused it${lost}`);
         } catch (err) {
           console.error('[X screenshot]', err);
           flash(btn, SCREENSHOT, 'error', 'Could not take the screenshot');
