@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         x-screenshot-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.4.4
+// @version      1.4.5
 // @description  Add a native-styled screenshot button next to Grok in each post's header on X/Twitter, which saves a clean, evenly padded picture of the post in the current theme to Downloads and copies it.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-screenshot-button
@@ -42,6 +42,8 @@
   const MAX_REDRAWS = 5;
   // Marks, while a picture is taken, what the underlay paints instead of the render.
   const UNDER_ATTR = 'data-x-screenshot-under';
+  // Marks, while a picture is taken, the boxes as big as the post, whose colour stays out of it.
+  const WASH_ATTR = 'data-x-screenshot-wash';
   // Marks, while a picture is taken, a one-line box inside a line and the boxes in it, whose widths follow their text there.
   const FIT_ATTR = 'data-x-screenshot-fit';
   const BLANK_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -327,6 +329,16 @@
   const isClear = (color) => color === 'transparent' || /^rgba\(.*,\s*0\)$/.test(color);
   const firstLayer = (value) => value.split(',')[0].trim();
 
+  // A colour over the whole post, such as X's tint under the pointer, stays out of the picture, so
+  // the post sits on the same page colour as the space around it.
+  function markWashes(article) {
+    const { width, height } = article.getBoundingClientRect();
+    for (const node of [article, ...article.querySelectorAll('*')]) {
+      const box = node.getBoundingClientRect();
+      if (box.width >= width - 1 && box.height >= height - 1) node.setAttribute(WASH_ATTR, '');
+    }
+  }
+
   // What paints under the post's pictures, in the page's painting order: each picture and video
   // still, and every background colour that paints before one and overlaps it. Each element is
   // tagged, so its copy in the render can leave that part out; whatever paints after a picture
@@ -368,6 +380,7 @@
       const under =
         visibility !== 'hidden' &&
         !isClear(color) &&
+        !node.hasAttribute(WASH_ATTR) &&
         pictures.some(
           (p) =>
             (p.node === node || node.compareDocumentPosition(p.node) & Node.DOCUMENT_POSITION_FOLLOWING) &&
@@ -537,6 +550,7 @@
       restoreText = keepTextWhole(article);
       // Pictures are drawn straight onto the canvas, under a render of the post without them:
       // some Firefox setups leave pictures blank inside the renderer's drawing.
+      markWashes(article);
       items = underlayItems(article, hidden, scale);
       const context = await modernScreenshot.createContext(article, {
         autoDestruct: true,
@@ -560,6 +574,7 @@
             clone.style.setProperty('background-image', 'none', 'important');
             clone.style.setProperty('background-color', 'transparent', 'important');
           }
+          if (clone.hasAttribute(WASH_ATTR)) clone.style.setProperty('background-color', 'transparent', 'important');
           // The text can come out a hair wider than on screen; its box widens with it instead of wrapping it.
           if (clone.hasAttribute(FIT_ATTR)) clone.style.setProperty('width', 'auto', 'important');
         },
@@ -587,6 +602,8 @@
     } finally {
       article.removeAttribute(UNDER_ATTR);
       for (const node of article.querySelectorAll(`[${UNDER_ATTR}]`)) node.removeAttribute(UNDER_ATTR);
+      article.removeAttribute(WASH_ATTR);
+      for (const node of article.querySelectorAll(`[${WASH_ATTR}]`)) node.removeAttribute(WASH_ATTR);
       restoreText();
       restoreVideos();
     }
