@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.6.1
+// @version      1.7.0
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -1804,6 +1804,9 @@
       const EMPTY_TOLERANCE = 6;
       // The longest wait for a picture or video that does not load.
       const MEDIA_WAIT_MS = 3000;
+      // The renderer draws again, about 0.1 s apart, once for each picture, because Firefox can leave
+      // pictures out of the first drawing. This many times is the most it needs to wait.
+      const MAX_REDRAWS = 5;
       // The styles that change how a post looks. Copying every computed style made the page stutter.
       const STYLE_PROPS = (
         'display position top right bottom left z-index box-sizing width height min-width min-height max-width max-height ' +
@@ -1913,21 +1916,21 @@
         return node.tagName === 'BUTTON' && node.textContent.trim().toUpperCase() === 'ALT';
       }
 
-      // What does not belong in the picture: the header's buttons, the action bar and
-      // everything below it (the reply sorting, the last border), and the ALT badges.
+      // What does not belong in the picture: the header's buttons, the download buttons in the action
+      // bar, everything below that bar (the reply sorting, the last border) and the ALT badges. The bar
+      // itself stays, for its counts.
       function getHiddenNodes(article) {
-        const hidden = new Set(article.querySelectorAll(`[${HEADER_SLOT_ATTR}]`));
+        const hidden = new Set(
+          article.querySelectorAll(`[${HEADER_SLOT_ATTR}], [data-x-img-dl-slot], [data-x-vid-dl-slot]`)
+        );
         const header = getGrokSlot(article);
         if (header) {
           hidden.add(header.slot);
           hidden.add(header.moreSlot);
         }
         const bar = getActionBar(article);
-        if (bar) {
-          hidden.add(bar);
-          for (let node = bar; node && node !== article; node = node.parentElement) {
-            for (let next = node.nextElementSibling; next; next = next.nextElementSibling) hidden.add(next);
-          }
+        for (let node = bar; node && node !== article; node = node.parentElement) {
+          for (let next = node.nextElementSibling; next; next = next.nextElementSibling) hidden.add(next);
         }
         return hidden;
       }
@@ -2026,6 +2029,38 @@
         return () => undo.forEach((fn) => fn());
       }
 
+      // The picture can draw text a hair wider than the page does (a font add-on, say): whatever fits on
+      // screen must not wrap or be cut in the picture. Returns the function that undoes this.
+      function keepTextWhole(article) {
+        const loose = [];
+        // Everything is measured before anything changes.
+        for (const el of article.querySelectorAll('*')) {
+          // Skips inline text, empty boxes and what the screen already cuts.
+          if (!el.clientHeight || !el.textContent.trim()) continue;
+          const style = getComputedStyle(el);
+          // Tall letters overflow a line by a pixel or so; a cut line overflows by far more.
+          const spare = parseFloat(style.fontSize) / 2;
+          if (el.scrollWidth > el.clientWidth || el.scrollHeight - el.clientHeight > spare) continue;
+          const oneLine = el.clientHeight < parseFloat(style.fontSize) * 2 && !style.whiteSpace.startsWith('pre');
+          // A rounded box keeps clipping, or its corners would be lost.
+          const clips = /hidden|clip/.test(style.overflowX) && style.borderTopLeftRadius === '0px';
+          if (oneLine || clips) loose.push({ el, oneLine, clips, css: el.getAttribute('style') });
+        }
+        for (const { el, oneLine, clips } of loose) {
+          if (oneLine) el.style.setProperty('white-space', 'nowrap', 'important');
+          if (clips) {
+            el.style.setProperty('overflow', 'visible', 'important');
+            el.style.setProperty('text-overflow', 'clip', 'important');
+          }
+        }
+        return () => {
+          for (const { el, css } of loose) {
+            if (css === null) el.removeAttribute('style');
+            else el.setAttribute('style', css);
+          }
+        };
+      }
+
       // Loads the pictures X has not loaded yet, without waiting for ever.
       function loadImages(article) {
         const loads = Array.from(article.querySelectorAll('img'), (img) => {
@@ -2044,22 +2079,29 @@
         const scale = Math.max(2, window.devicePixelRatio || 1);
 
         const restoreVideos = standInForVideos(article);
+        let restoreText = () => {};
         let shot;
         try {
           await loadImages(article);
-          shot = await modernScreenshot.domToCanvas(article, {
+          restoreText = keepTextWhole(article);
+          const context = await modernScreenshot.createContext(article, {
+            autoDestruct: true,
             scale,
             backgroundColor: background,
             timeout: MEDIA_WAIT_MS,
             fetchFn: readImage,
-            // The two settings that keep it quick: no redraw pauses, and only the styles that show.
-            features: { fixSvgXmlDecode: false },
+            // Copying only the styles that show keeps it quick.
             includeStyleProperties: STYLE_PROPS,
             filter: (node) =>
               node.nodeType !== Node.ELEMENT_NODE ||
               !(node.tagName === 'VIDEO' || hidden.has(node) || isAltBadge(node)),
+            onCreateForeignObjectSvg: () => {
+              context.drawImageCount = Math.min(context.drawImageCount, MAX_REDRAWS);
+            },
           });
+          shot = await modernScreenshot.domToCanvas(context);
         } finally {
+          restoreText();
           restoreVideos();
         }
 
