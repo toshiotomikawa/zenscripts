@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.9.2
+// @version      1.9.3
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -1810,6 +1810,8 @@
       const MAX_REDRAWS = 5;
       // Marks, while a picture is taken, what the underlay paints instead of the render.
       const UNDER_ATTR = 'data-x-screenshot-under';
+      // Marks, while a picture is taken, a one-line box inside a line and the boxes in it, whose widths follow their text there.
+      const FIT_ATTR = 'data-x-screenshot-fit';
       const BLANK_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
       // The styles that change how a post looks. Copying every computed style made the page stutter.
       const STYLE_PROPS = (
@@ -2247,19 +2249,25 @@
           // Tall letters overflow a line by a pixel or so; a cut line overflows by far more.
           const spare = parseFloat(style.fontSize) / 2;
           if (el.scrollWidth > el.clientWidth || el.scrollHeight - el.clientHeight > spare) continue;
-          const oneLine = el.clientHeight < parseFloat(style.fontSize) * 2 && !style.whiteSpace.startsWith('pre');
+          const oneLine = el.clientHeight < parseFloat(style.fontSize) * 2;
+          // Text that keeps its spaces (a post's body, and the mentions inside it) keeps them; only wrapping stops.
+          const nowrap = /^(pre|pre-wrap|break-spaces)$/.test(style.whiteSpace) ? 'pre' : 'nowrap';
           // A rounded box keeps clipping, or its corners would be lost.
           const clips = /hidden|clip/.test(style.overflowX) && style.borderTopLeftRadius === '0px';
-          if (oneLine || clips) loose.push({ el, oneLine, clips, css: el.getAttribute('style') });
+          const fit = oneLine && style.display.startsWith('inline');
+          if (oneLine || clips) loose.push({ el, oneLine, nowrap, fit, clips, css: el.getAttribute('style') });
         }
-        for (const { el, oneLine, clips } of loose) {
-          if (oneLine) el.style.setProperty('white-space', 'nowrap', 'important');
+        for (const { el, oneLine, nowrap, fit, clips } of loose) {
+          if (oneLine) el.style.setProperty('white-space', nowrap, 'important');
+          // The boxes inside it are pinned to their screen widths too.
+          if (fit) for (const node of [el, ...el.querySelectorAll('*')]) node.setAttribute(FIT_ATTR, '');
           if (clips) {
             el.style.setProperty('overflow', 'visible', 'important');
             el.style.setProperty('text-overflow', 'clip', 'important');
           }
         }
         return () => {
+          for (const node of article.querySelectorAll(`[${FIT_ATTR}]`)) node.removeAttribute(FIT_ATTR);
           for (const { el, css } of loose) {
             if (css === null) el.removeAttribute('style');
             else el.setAttribute('style', css);
@@ -2322,6 +2330,8 @@
                 clone.style.setProperty('background-image', 'none', 'important');
                 clone.style.setProperty('background-color', 'transparent', 'important');
               }
+              // The text can come out a hair wider than on screen; its box widens with it instead of wrapping it.
+              if (clone.hasAttribute(FIT_ATTR)) clone.style.setProperty('width', 'auto', 'important');
             },
             onCreateForeignObjectSvg: () => {
               context.drawImageCount = Math.min(context.drawImageCount, MAX_REDRAWS);
