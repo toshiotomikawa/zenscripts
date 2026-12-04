@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.9.8
+// @version      1.10.0
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -1078,6 +1078,13 @@
       div:has(> button[data-testid$="-subscribe"]),
       span:has(> a[href$="/creator-subscriptions/subscribe"]),
       a[href$="/creator-subscriptions/subscribe"],
+
+      /* x-hide-floating-chat-button */
+      [data-testid="chat-drawer-root"],
+
+      /* x-hide-floating-grok-button */
+      [data-testid="GrokDrawer"]:has(> button[data-testid="GrokDrawerHeader"]),
+      [data-testid="GrokDrawer"]:has([data-testid="GrokDrawerHeader"] > :is(button, [role="button"])),
 
       /* x-hide-get-verified-button */
       [data-testid="UserName"] a[href^="/i/verified-choose"],
