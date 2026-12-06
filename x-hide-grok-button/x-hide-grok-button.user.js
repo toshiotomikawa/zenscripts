@@ -23,7 +23,7 @@
   GM_addStyle(`
     nav > a[href="/i/grok"],
     /* Each post's Grok button: the slot just before More, matched by position so it works in every language.
-       The copy, download and screenshot buttons copy this slot; theirs carry data-zenscripts-header-slot and stay. */
+       The copy and screenshot buttons copy this slot; theirs carry data-zenscripts-header-slot and stay. */
     article div:not([data-zenscripts-header-slot]):has(> button:not([data-testid]) svg):has(+ div button[data-testid="caret"]) {
       display: none !important;
     }
