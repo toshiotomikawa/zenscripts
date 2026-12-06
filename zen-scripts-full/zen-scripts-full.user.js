@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.10.0
+// @version      1.11.0
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -1095,6 +1095,7 @@
 
       /* x-hide-grok-button */
       nav > a[href="/i/grok"],
+      article div:not([data-zenscripts-header-slot]):has(> button:not([data-testid]) svg):has(+ div button[data-testid="caret"]),
 
       /* x-hide-not-verified-banner */
       [data-testid="primaryColumn"] div:has(> div > a[href^="/i/premium_sign_up"]),

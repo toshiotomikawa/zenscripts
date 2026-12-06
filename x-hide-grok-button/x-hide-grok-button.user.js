@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         x-hide-grok-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.0.0
-// @description  Hide Grok from the left sidebar on X/Twitter.
+// @version      1.1.0
+// @description  Hide Grok from the left sidebar and from each post's header on X/Twitter.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-hide-grok-button
 // @supportURL   https://github.com/toshiotomikawa/zenscripts/issues
@@ -21,7 +21,10 @@
   // Matched by the link's address, not its label, so it works in every language.
   // Covers both X's legacy header nav and the newer primary <nav> sidebar.
   GM_addStyle(`
-    nav > a[href="/i/grok"] {
+    nav > a[href="/i/grok"],
+    /* Each post's Grok button: the slot just before More, matched by position so it works in every language.
+       The copy, download and screenshot buttons copy this slot; theirs carry data-zenscripts-header-slot and stay. */
+    article div:not([data-zenscripts-header-slot]):has(> button:not([data-testid]) svg):has(+ div button[data-testid="caret"]) {
       display: none !important;
     }
   `);

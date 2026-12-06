@@ -20,7 +20,7 @@ Userscripts and small Windows tools for calmer, cleaner computing.
 | [x-hide-floating-chat-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-floating-chat-button/x-hide-floating-chat-button.user.js) | Hides the floating `Chat` button |
 | [x-hide-floating-grok-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-floating-grok-button/x-hide-floating-grok-button.user.js) | Hides the floating `Grok` button |
 | [x-hide-get-verified-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-get-verified-button/x-hide-get-verified-button.user.js) | Hides the `Get verified` pill on profiles |
-| [x-hide-grok-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-grok-button/x-hide-grok-button.user.js) | Hides `Grok` from the left sidebar |
+| [x-hide-grok-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-grok-button/x-hide-grok-button.user.js) | Hides `Grok` from the left sidebar and each post |
 | [x-hide-not-verified-banner](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-not-verified-banner/x-hide-not-verified-banner.user.js) | Hides the `not verified yet` banner on profiles |
 | [x-hide-subscribe-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-subscribe-button/x-hide-subscribe-button.user.js) | Hides the Premium card in the sidebar |
 | [x-hide-whats-happening](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-whats-happening/x-hide-whats-happening.user.js) | Hides the trending box in the sidebar |
