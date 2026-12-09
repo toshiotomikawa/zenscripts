@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.11.0
+// @version      1.12.0
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -1932,12 +1932,16 @@
         return node.tagName === 'BUTTON' && node.textContent.trim().toUpperCase() === 'ALT';
       }
 
+      // The header's Follow button, and Following once it is clicked. X names its test id after the
+      // author's id, so only the ending is matched, which works in every language.
+      const FOLLOW_SELECTOR = 'button[data-testid$="-follow"], button[data-testid$="-unfollow"]';
+
       // What does not belong in the picture: the header's buttons, the download buttons in the action
       // bar, everything below that bar (the reply sorting, the last border) and the ALT badges. The bar
       // itself stays, for its counts.
       function getHiddenNodes(article) {
         const hidden = new Set(
-          article.querySelectorAll(`[${HEADER_SLOT_ATTR}], [data-x-img-dl-slot], [data-x-vid-dl-slot]`)
+          article.querySelectorAll(`[${HEADER_SLOT_ATTR}], [data-x-img-dl-slot], [data-x-vid-dl-slot], ${FOLLOW_SELECTOR}`)
         );
         const header = getGrokSlot(article);
         if (header) {

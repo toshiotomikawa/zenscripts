@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         x-screenshot-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.4.8
+// @version      1.5.0
 // @description  Add a native-styled screenshot button next to Grok in each post's header on X/Twitter, which saves a clean, evenly padded picture of the post in the current theme to Downloads and copies it.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-screenshot-button
@@ -154,12 +154,16 @@
     return node.tagName === 'BUTTON' && node.textContent.trim().toUpperCase() === 'ALT';
   }
 
+  // The header's Follow button, and Following once it is clicked. X names its test id after the
+  // author's id, so only the ending is matched, which works in every language.
+  const FOLLOW_SELECTOR = 'button[data-testid$="-follow"], button[data-testid$="-unfollow"]';
+
   // What does not belong in the picture: the header's buttons, the download buttons in the action
   // bar, everything below that bar (the reply sorting, the last border) and the ALT badges. The bar
   // itself stays, for its counts.
   function getHiddenNodes(article) {
     const hidden = new Set(
-      article.querySelectorAll(`[${HEADER_SLOT_ATTR}], [data-x-img-dl-slot], [data-x-vid-dl-slot]`)
+      article.querySelectorAll(`[${HEADER_SLOT_ATTR}], [data-x-img-dl-slot], [data-x-vid-dl-slot], ${FOLLOW_SELECTOR}`)
     );
     const header = getHeaderSlots(article);
     if (header) {
