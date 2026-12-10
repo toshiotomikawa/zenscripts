@@ -1100,8 +1100,7 @@
       /* x-hide-grok-button */
       nav > a[href="/i/grok"],
       article div:not([data-zenscripts-header-slot]):has(> button:not([data-testid]) svg):has(+ div button[data-testid="caret"]),
-      article span:not([data-zenscripts-header-slot]):has(> button svg[data-icon="icon-logo-grok"]),
-      article button[data-slot="xds-button"]:has(svg[data-icon="icon-logo-grok"]),
+      article span:not([data-zenscripts-header-slot]):has(> button svg[data-icon="icon-logo-grok"]):has(+ button[data-slot="xds-menu-trigger"]),
 
       /* x-hide-not-verified-banner */
       [data-testid="primaryColumn"] div:has(> div > a[href^="/i/premium_sign_up"]),
@@ -1872,20 +1871,25 @@
       GM_addStyle(
         FEATURES.map((f) => `
           button[data-testid="${f.testid}"]:hover div[dir="ltr"],
-          button[data-testid="${f.testid}"]:focus-visible div[dir="ltr"] {
+          button[data-testid="${f.testid}"]:focus-visible div[dir="ltr"],
+          button[data-testid="${f.testid}"]:hover svg,
+          button[data-testid="${f.testid}"]:focus-visible svg {
             color: rgb(29, 155, 240) !important;
           }
           button[data-testid="${f.testid}"]:hover [${f.circleAttr}],
           button[data-testid="${f.testid}"]:focus-visible [${f.circleAttr}] {
             background-color: rgba(29, 155, 240, 0.1) !important;
           }
-          button[data-testid="${f.testid}"][data-state="done"] div[dir="ltr"] {
+          button[data-testid="${f.testid}"][data-state="done"] div[dir="ltr"],
+          button[data-testid="${f.testid}"][data-state="done"] svg {
             color: rgb(0, 186, 124) !important;
           }
-          button[data-testid="${f.testid}"][data-state="warn"] div[dir="ltr"] {
+          button[data-testid="${f.testid}"][data-state="warn"] div[dir="ltr"],
+          button[data-testid="${f.testid}"][data-state="warn"] svg {
             color: rgb(255, 173, 31) !important;
           }
-          button[data-testid="${f.testid}"][data-state="error"] div[dir="ltr"] {
+          button[data-testid="${f.testid}"][data-state="error"] div[dir="ltr"],
+          button[data-testid="${f.testid}"][data-state="error"] svg {
             color: rgb(244, 33, 46) !important;
           }
           button[data-testid="${f.testid}"][data-busy="1"] {
@@ -1922,7 +1926,9 @@
           const slot = btn.parentElement;
           const moreBtn =
             slot && slot.parentElement && slot.parentElement.querySelector(':scope > button[data-slot="xds-menu-trigger"]');
-          return { slot, btn, moreSlot: moreBtn || (slot && slot.nextElementSibling) };
+          // No More beside it: not the header slot. The reply box reuses this icon for its own button.
+          if (!moreBtn) continue;
+          return { slot, btn, moreSlot: moreBtn };
         }
         const caret = article.querySelector('button[data-testid="caret"]');
         if (!caret || isInsideQuote(caret, article)) return null;
@@ -1956,9 +1962,9 @@
 
       // The header's Follow button, and Following once it is clicked. X names its test id after the
       // author's id, so only the ending is matched, which works in every language. The new app has
-      // no test id: it labels the button with the author's handle.
-      const FOLLOW_SELECTOR =
-        'button[data-testid$="-follow"], button[data-testid$="-unfollow"], button[aria-label^="Follow @"], button[aria-label^="Unfollow @"]';
+      // no test id and labels the button with the author's handle in its own wording (Follow,
+      // Follow back, Unfollow, translations), so getHiddenNodes matches the handle itself.
+      const FOLLOW_SELECTOR = 'button[data-testid$="-follow"], button[data-testid$="-unfollow"]';
 
       // What does not belong in the picture: the header's buttons, the download buttons in the action
       // bar, everything below that bar (the reply sorting, the last border) and the ALT badges. The bar
@@ -1967,6 +1973,15 @@
         const hidden = new Set(
           article.querySelectorAll(`[${HEADER_SLOT_ATTR}], [data-x-img-dl-slot], [data-x-vid-dl-slot], ${FOLLOW_SELECTOR}`)
         );
+        // New app: the Follow button by the author's handle in its label, whatever the wording.
+        // The handle must end there: another account whose name starts with it is not this author.
+        const postMeta = getPostUrl(article);
+        if (postMeta && /^[A-Za-z0-9_]+$/.test(postMeta.username)) {
+          const handle = new RegExp('@' + postMeta.username + '([^A-Za-z0-9_]|$)');
+          for (const b of article.querySelectorAll('button[aria-label*="@"]')) {
+            if (!isInsideQuote(b, article) && handle.test(b.getAttribute('aria-label') || '')) hidden.add(b);
+          }
+        }
         const header = getGrokSlot(article);
         if (header) {
           hidden.add(header.slot);
@@ -2491,8 +2506,12 @@
           if (n.nodeType === Node.TEXT_NODE) {
             out += n.nodeValue;
           } else if (n.nodeType === Node.ELEMENT_NODE) {
-            if (n.tagName === 'IMG') {
+            if (n.tagName === 'BUTTON') {
+              // The cut-off marker inside the text box: UI, not post text, in any language.
+            } else if (n.tagName === 'IMG') {
               out += n.getAttribute('alt') || '';
+            } else if (n.tagName === 'A' && n.getAttribute('data-testid') === 'tweet-text-show-more-link') {
+              // The old app's cut-off marker: UI, not post text.
             } else if (n.tagName === 'A' && /^https:\/\/t\.co\//.test(n.getAttribute('href') || '')) {
               // X cuts a long address short with an ellipsis; the t.co address behind it is whole.
               const shown = n.textContent;
@@ -2511,8 +2530,9 @@
       }
 
       function readPost(article, tweetId) {
-        // Old app by test id; new app by its language-marked text box, which no name or handle carries.
-        const textEl = ownOf(article, '[data-testid="tweetText"], div[dir="auto"][lang]')[0];
+        // Old app by test id; new app by its pre-wrap text box, which no name or handle carries.
+        // Translated posts have no lang, so the language mark alone would miss them.
+        const textEl = ownOf(article, '[data-testid="tweetText"], div[dir="auto"][lang], div[dir="auto"].whitespace-pre-wrap')[0];
         return {
           text: textEl ? textOf(textEl).trim() : '',
           images: getOwnImages(article, tweetId).map(({ url }) => {
@@ -2524,7 +2544,7 @@
           // A long post is cut in the timeline until it is opened.
           cutOff:
             ownOf(article, '[data-testid="tweet-text-show-more-link"]').length > 0 ||
-            ownOf(article, 'button, a').some((el) => el.textContent.trim() === 'Show more'),
+            (textEl && textEl.querySelector('button') !== null),
         };
       }
 

@@ -39,17 +39,21 @@
 
   GM_addStyle(`
     button[data-testid="${BTN_TESTID}"]:hover div[dir="ltr"],
-    button[data-testid="${BTN_TESTID}"]:focus-visible div[dir="ltr"] {
+    button[data-testid="${BTN_TESTID}"]:focus-visible div[dir="ltr"],
+    button[data-testid="${BTN_TESTID}"]:hover svg,
+    button[data-testid="${BTN_TESTID}"]:focus-visible svg {
       color: rgb(29, 155, 240) !important;
     }
     button[data-testid="${BTN_TESTID}"]:hover [${CIRCLE_ATTR}],
     button[data-testid="${BTN_TESTID}"]:focus-visible [${CIRCLE_ATTR}] {
       background-color: rgba(29, 155, 240, 0.1) !important;
     }
-    button[data-testid="${BTN_TESTID}"][data-state="done"] div[dir="ltr"] {
+    button[data-testid="${BTN_TESTID}"][data-state="done"] div[dir="ltr"],
+    button[data-testid="${BTN_TESTID}"][data-state="done"] svg {
       color: rgb(0, 186, 124) !important;
     }
-    button[data-testid="${BTN_TESTID}"][data-state="error"] div[dir="ltr"] {
+    button[data-testid="${BTN_TESTID}"][data-state="error"] div[dir="ltr"],
+    button[data-testid="${BTN_TESTID}"][data-state="error"] svg {
       color: rgb(244, 33, 46) !important;
     }
   `);
@@ -96,7 +100,9 @@
       const slot = btn.parentElement;
       const moreBtn =
         slot && slot.parentElement && slot.parentElement.querySelector(':scope > button[data-slot="xds-menu-trigger"]');
-      return { slot, btn, moreSlot: moreBtn || (slot && slot.nextElementSibling) };
+      // No More beside it: not the header slot. The reply box reuses this icon for its own button.
+      if (!moreBtn) continue;
+      return { slot, btn, moreSlot: moreBtn };
     }
     const caret = article.querySelector('button[data-testid="caret"]');
     if (!caret || isInsideQuote(caret, article)) return null;

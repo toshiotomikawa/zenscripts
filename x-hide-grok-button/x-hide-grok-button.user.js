@@ -27,10 +27,10 @@
     article div:not([data-zenscripts-header-slot]):has(> button:not([data-testid]) svg):has(+ div button[data-testid="caret"]) {
       display: none !important;
     }
-    /* New app: Grok's slot is the span holding its icon button, just before More.
-       The icon name is not a label, so it works in every language. */
-    article span:not([data-zenscripts-header-slot]):has(> button svg[data-icon="icon-logo-grok"]),
-    article button[data-slot="xds-button"]:has(svg[data-icon="icon-logo-grok"]) {
+    /* New app: Grok's slot is the span holding its icon button, just before More, and only
+       that tied slot hides: the reply box reuses this icon for its own button. The icon
+       name is not a label, so it works in every language. */
+    article span:not([data-zenscripts-header-slot]):has(> button svg[data-icon="icon-logo-grok"]):has(+ button[data-slot="xds-menu-trigger"]) {
       display: none !important;
     }
   `);

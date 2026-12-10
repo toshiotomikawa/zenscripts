@@ -78,17 +78,21 @@
 
   GM_addStyle(`
     button[data-testid="${BTN_TESTID}"]:hover div[dir="ltr"],
-    button[data-testid="${BTN_TESTID}"]:focus-visible div[dir="ltr"] {
+    button[data-testid="${BTN_TESTID}"]:focus-visible div[dir="ltr"],
+    button[data-testid="${BTN_TESTID}"]:hover svg,
+    button[data-testid="${BTN_TESTID}"]:focus-visible svg {
       color: rgb(29, 155, 240) !important;
     }
     button[data-testid="${BTN_TESTID}"]:hover [${CIRCLE_ATTR}],
     button[data-testid="${BTN_TESTID}"]:focus-visible [${CIRCLE_ATTR}] {
       background-color: rgba(29, 155, 240, 0.1) !important;
     }
-    button[data-testid="${BTN_TESTID}"][data-state="done"] div[dir="ltr"] {
+    button[data-testid="${BTN_TESTID}"][data-state="done"] div[dir="ltr"],
+    button[data-testid="${BTN_TESTID}"][data-state="done"] svg {
       color: rgb(0, 186, 124) !important;
     }
-    button[data-testid="${BTN_TESTID}"][data-state="error"] div[dir="ltr"] {
+    button[data-testid="${BTN_TESTID}"][data-state="error"] div[dir="ltr"],
+    button[data-testid="${BTN_TESTID}"][data-state="error"] svg {
       color: rgb(244, 33, 46) !important;
     }
     button[data-testid="${BTN_TESTID}"][data-busy="1"] {
@@ -138,7 +142,9 @@
       const slot = btn.parentElement;
       const moreBtn =
         slot && slot.parentElement && slot.parentElement.querySelector(':scope > button[data-slot="xds-menu-trigger"]');
-      return { slot, btn, moreSlot: moreBtn || (slot && slot.nextElementSibling) };
+      // No More beside it: not the header slot. The reply box reuses this icon for its own button.
+      if (!moreBtn) continue;
+      return { slot, btn, moreSlot: moreBtn };
     }
     const caret = article.querySelector('button[data-testid="caret"]');
     if (!caret || isInsideQuote(caret, article)) return null;
@@ -172,9 +178,9 @@
 
   // The header's Follow button, and Following once it is clicked. X names its test id after the
   // author's id, so only the ending is matched, which works in every language. The new app has
-  // no test id: it labels the button with the author's handle.
-  const FOLLOW_SELECTOR =
-    'button[data-testid$="-follow"], button[data-testid$="-unfollow"], button[aria-label^="Follow @"], button[aria-label^="Unfollow @"]';
+  // no test id and labels the button with the author's handle in its own wording (Follow,
+  // Follow back, Unfollow, translations), so getHiddenNodes matches the handle itself.
+  const FOLLOW_SELECTOR = 'button[data-testid$="-follow"], button[data-testid$="-unfollow"]';
 
   // What does not belong in the picture: the header's buttons, the download buttons in the action
   // bar, everything below that bar (the reply sorting, the last border) and the ALT badges. The bar
@@ -183,6 +189,15 @@
     const hidden = new Set(
       article.querySelectorAll(`[${HEADER_SLOT_ATTR}], [data-x-img-dl-slot], [data-x-vid-dl-slot], ${FOLLOW_SELECTOR}`)
     );
+    // New app: the Follow button by the author's handle in its label, whatever the wording.
+    // The handle must end there: another account whose name starts with it is not this author.
+    const meta = getPostMeta(article);
+    if (meta && /^[A-Za-z0-9_]+$/.test(meta.username)) {
+      const handle = new RegExp('@' + meta.username + '([^A-Za-z0-9_]|$)');
+      for (const b of article.querySelectorAll('button[aria-label*="@"]')) {
+        if (!isInsideQuote(b, article) && handle.test(b.getAttribute('aria-label') || '')) hidden.add(b);
+      }
+    }
     const header = getHeaderSlots(article);
     if (header) {
       hidden.add(header.slot);
