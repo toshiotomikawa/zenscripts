@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.12.0
+// @version      1.12.1
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -1081,10 +1081,14 @@
 
       /* x-hide-floating-chat-button */
       [data-testid="chat-drawer-root"],
+      [data-slot="xds-dock-window"][data-closed]:has(> button[data-slot="xds-dock-launcher"] svg[data-icon="icon-chat"]),
+      button[data-slot="xds-dock-launcher"]:has(svg[data-icon="icon-chat"]),
 
       /* x-hide-floating-grok-button */
       [data-testid="GrokDrawer"]:has(> button[data-testid="GrokDrawerHeader"]),
       [data-testid="GrokDrawer"]:has([data-testid="GrokDrawerHeader"] > :is(button, [role="button"])),
+      [data-slot="xds-dock-window"][data-closed]:has(> button[data-slot="xds-dock-launcher"] svg[data-icon="icon-logo-grok"]),
+      button[data-slot="xds-dock-launcher"]:has(svg[data-icon="icon-logo-grok"]),
 
       /* x-hide-get-verified-button */
       [data-testid="UserName"] a[href^="/i/verified-choose"],
@@ -1096,6 +1100,8 @@
       /* x-hide-grok-button */
       nav > a[href="/i/grok"],
       article div:not([data-zenscripts-header-slot]):has(> button:not([data-testid]) svg):has(+ div button[data-testid="caret"]),
+      article span:not([data-zenscripts-header-slot]):has(> button svg[data-icon="icon-logo-grok"]),
+      article button[data-slot="xds-button"]:has(svg[data-icon="icon-logo-grok"]),
 
       /* x-hide-not-verified-banner */
       [data-testid="primaryColumn"] div:has(> div > a[href^="/i/premium_sign_up"]),
@@ -1891,17 +1897,33 @@
 
       // The post's own address, from its timestamp link. A quoted post's link does not count.
       function getPostUrl(article) {
-        for (const a of article.querySelectorAll('a[href*="/status/"]')) {
+        const links = article.querySelectorAll('a[href*="/status/"]');
+        for (const a of links) {
           if (!a.querySelector('time') || isInsideQuote(a, article)) continue;
           const m = a.getAttribute('href').match(/^\/([^/]+)\/status\/(\d+)/);
+          if (m) return { url: `https://x.com/${m[1]}/status/${m[2]}`, username: m[1], tweetId: m[2] };
+        }
+        // The new app has no time element: its timestamp link is the exact status address.
+        for (const a of links) {
+          if (isInsideQuote(a, article)) continue;
+          const m = a.getAttribute('href').match(/^\/([^/]+)\/status\/(\d+)$/);
           if (m) return { url: `https://x.com/${m[1]}/status/${m[2]}`, username: m[1], tweetId: m[2] };
         }
         return null;
       }
 
-      // Grok's slot is the one before the More slot. Matched by position, not by label,
-      // so it works in every language.
+      // Grok's slot: in the new app by its icon name, in the old app the slot before More.
+      // Neither is a label, so both work in every language. Our own buttons sit before Grok
+      // and carry the header slot mark, so they are skipped.
       function getGrokSlot(article) {
+        for (const svg of article.querySelectorAll('button svg[data-icon="icon-logo-grok"]')) {
+          const btn = svg.closest('button');
+          if (!btn || isInsideQuote(btn, article) || btn.closest(`[${HEADER_SLOT_ATTR}]`)) continue;
+          const slot = btn.parentElement;
+          const moreBtn =
+            slot && slot.parentElement && slot.parentElement.querySelector(':scope > button[data-slot="xds-menu-trigger"]');
+          return { slot, btn, moreSlot: moreBtn || (slot && slot.nextElementSibling) };
+        }
         const caret = article.querySelector('button[data-testid="caret"]');
         if (!caret || isInsideQuote(caret, article)) return null;
         let moreSlot = caret;
@@ -1933,8 +1955,10 @@
       }
 
       // The header's Follow button, and Following once it is clicked. X names its test id after the
-      // author's id, so only the ending is matched, which works in every language.
-      const FOLLOW_SELECTOR = 'button[data-testid$="-follow"], button[data-testid$="-unfollow"]';
+      // author's id, so only the ending is matched, which works in every language. The new app has
+      // no test id: it labels the button with the author's handle.
+      const FOLLOW_SELECTOR =
+        'button[data-testid$="-follow"], button[data-testid$="-unfollow"], button[aria-label^="Follow @"], button[aria-label^="Unfollow @"]';
 
       // What does not belong in the picture: the header's buttons, the download buttons in the action
       // bar, everything below that bar (the reply sorting, the last border) and the ALT badges. The bar
@@ -2487,7 +2511,8 @@
       }
 
       function readPost(article, tweetId) {
-        const textEl = ownOf(article, '[data-testid="tweetText"]')[0];
+        // Old app by test id; new app by its language-marked text box, which no name or handle carries.
+        const textEl = ownOf(article, '[data-testid="tweetText"], div[dir="auto"][lang]')[0];
         return {
           text: textEl ? textOf(textEl).trim() : '',
           images: getOwnImages(article, tweetId).map(({ url }) => {
@@ -2495,9 +2520,11 @@
             u.searchParams.set('name', IMAGE_SIZE);
             return u.toString();
           }),
-          hasVideo: ownOf(article, '[data-testid="videoPlayer"], [data-testid="videoComponent"]').length > 0,
+          hasVideo: ownOf(article, '[data-testid="videoPlayer"], [data-testid="videoComponent"], video').length > 0,
           // A long post is cut in the timeline until it is opened.
-          cutOff: ownOf(article, '[data-testid="tweet-text-show-more-link"]').length > 0,
+          cutOff:
+            ownOf(article, '[data-testid="tweet-text-show-more-link"]').length > 0 ||
+            ownOf(article, 'button, a').some((el) => el.textContent.trim() === 'Show more'),
         };
       }
 
@@ -2667,6 +2694,9 @@
         for (const attr of Array.from(btn.attributes)) {
           if (attr.name !== 'class' && attr.name !== 'role') btn.removeAttribute(attr.name);
         }
+        // The clone must not look like Grok's button to the next scan or the hide rules.
+        const svg = btn.querySelector('svg');
+        if (svg) svg.removeAttribute('data-icon');
         btn.setAttribute('type', 'button');
         btn.setAttribute('data-testid', feature.testid);
         btn.setAttribute('aria-label', feature.label);

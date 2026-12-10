@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         x-hide-floating-grok-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.0.0
+// @version      1.0.1
 // @description  Hide the floating Grok button on X/Twitter.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-hide-floating-grok-button
@@ -23,6 +23,12 @@
   GM_addStyle(`
     [data-testid="GrokDrawer"]:has(> button[data-testid="GrokDrawerHeader"]),
     [data-testid="GrokDrawer"]:has([data-testid="GrokDrawerHeader"] > :is(button, [role="button"])) {
+      display: none !important;
+    }
+    /* New app: the collapsed button in its dock window, matched by icon name, not label.
+       An open panel's window has no data-closed, so the panel itself stays openable. */
+    [data-slot="xds-dock-window"][data-closed]:has(> button[data-slot="xds-dock-launcher"] svg[data-icon="icon-logo-grok"]),
+    button[data-slot="xds-dock-launcher"]:has(svg[data-icon="icon-logo-grok"]) {
       display: none !important;
     }
   `);

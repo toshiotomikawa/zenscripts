@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         x-copy-content-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.0.0
+// @version      1.0.1
 // @description  Add a native-styled copy content button next to Grok in each post's header on X/Twitter, which copies the post's text and images to the clipboard for sharing.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-copy-content-button
@@ -88,17 +88,33 @@
   }
 
   function getTweetId(article) {
-    for (const a of article.querySelectorAll('a[href*="/status/"]')) {
+    const links = article.querySelectorAll('a[href*="/status/"]');
+    for (const a of links) {
       if (!a.querySelector('time') || isInsideQuote(a, article)) continue;
       const m = a.getAttribute('href').match(/^\/[^/]+\/status\/(\d+)/);
+      if (m) return m[1];
+    }
+    // The new app has no time element: its timestamp link is the exact status address.
+    for (const a of links) {
+      if (isInsideQuote(a, article)) continue;
+      const m = a.getAttribute('href').match(/^\/[^/]+\/status\/(\d+)$/);
       if (m) return m[1];
     }
     return null;
   }
 
-  // Grok's slot is the one before the More slot. Matched by position, not by label,
-  // so it works in every language.
+  // Grok's slot: in the new app by its icon name, in the old app the slot before More.
+  // Neither is a label, so both work in every language. Our own buttons sit before Grok
+  // and carry the header slot mark, so they are skipped.
   function getGrokSlot(article) {
+    for (const svg of article.querySelectorAll('button svg[data-icon="icon-logo-grok"]')) {
+      const btn = svg.closest('button');
+      if (!btn || isInsideQuote(btn, article) || btn.closest(`[${HEADER_SLOT_ATTR}]`)) continue;
+      const slot = btn.parentElement;
+      const moreBtn =
+        slot && slot.parentElement && slot.parentElement.querySelector(':scope > button[data-slot="xds-menu-trigger"]');
+      return { slot, btn, moreSlot: moreBtn || (slot && slot.nextElementSibling) };
+    }
     const caret = article.querySelector('button[data-testid="caret"]');
     if (!caret || isInsideQuote(caret, article)) return null;
     let moreSlot = caret;
@@ -186,14 +202,17 @@
 
   function readPost(article) {
     const tweetId = getTweetId(article);
-    const textEl = ownOf(article, '[data-testid="tweetText"]')[0];
+    // Old app by test id; new app by its language-marked text box, which no name or handle carries.
+    const textEl = ownOf(article, '[data-testid="tweetText"], div[dir="auto"][lang]')[0];
     return {
       tweetId,
       text: textEl ? textOf(textEl).trim() : '',
       images: getOwnImages(article, tweetId),
-      hasVideo: ownOf(article, '[data-testid="videoPlayer"], [data-testid="videoComponent"]').length > 0,
+      hasVideo: ownOf(article, '[data-testid="videoPlayer"], [data-testid="videoComponent"], video').length > 0,
       // A long post is cut in the timeline until it is opened.
-      cutOff: ownOf(article, '[data-testid="tweet-text-show-more-link"]').length > 0,
+      cutOff:
+        ownOf(article, '[data-testid="tweet-text-show-more-link"]').length > 0 ||
+        ownOf(article, 'button, a').some((el) => el.textContent.trim() === 'Show more'),
     };
   }
 
@@ -332,6 +351,9 @@
     for (const attr of Array.from(btn.attributes)) {
       if (attr.name !== 'class' && attr.name !== 'role') btn.removeAttribute(attr.name);
     }
+    // The clone must not look like Grok's button to the next scan or the hide rules.
+    const svg = btn.querySelector('svg');
+    if (svg) svg.removeAttribute('data-icon');
     btn.setAttribute('type', 'button');
     btn.setAttribute('data-testid', BTN_TESTID);
     btn.setAttribute('aria-label', LABEL);

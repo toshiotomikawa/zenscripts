@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         x-screenshot-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.5.0
+// @version      1.5.1
 // @description  Add a native-styled screenshot button next to Grok in each post's header on X/Twitter, which saves a clean, evenly padded picture of the post in the current theme to Downloads and copies it.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-screenshot-button
@@ -113,17 +113,33 @@
   }
 
   function getPostMeta(article) {
-    for (const a of article.querySelectorAll('a[href*="/status/"]')) {
+    const links = article.querySelectorAll('a[href*="/status/"]');
+    for (const a of links) {
       if (!a.querySelector('time') || isInsideQuote(a, article)) continue;
       const m = a.getAttribute('href').match(/^\/([^/]+)\/status\/(\d+)/);
+      if (m) return { username: m[1], tweetId: m[2] };
+    }
+    // The new app has no time element: its timestamp link is the exact status address.
+    for (const a of links) {
+      if (isInsideQuote(a, article)) continue;
+      const m = a.getAttribute('href').match(/^\/([^/]+)\/status\/(\d+)$/);
       if (m) return { username: m[1], tweetId: m[2] };
     }
     return null;
   }
 
-  // Grok's slot is the one before the More slot. Matched by position, not by label,
-  // so it works in every language.
+  // Grok's slot: in the new app by its icon name, in the old app the slot before More.
+  // Neither is a label, so both work in every language. Our own buttons sit before Grok
+  // and carry the header slot mark, so they are skipped.
   function getHeaderSlots(article) {
+    for (const svg of article.querySelectorAll('button svg[data-icon="icon-logo-grok"]')) {
+      const btn = svg.closest('button');
+      if (!btn || isInsideQuote(btn, article) || btn.closest(`[${HEADER_SLOT_ATTR}]`)) continue;
+      const slot = btn.parentElement;
+      const moreBtn =
+        slot && slot.parentElement && slot.parentElement.querySelector(':scope > button[data-slot="xds-menu-trigger"]');
+      return { slot, btn, moreSlot: moreBtn || (slot && slot.nextElementSibling) };
+    }
     const caret = article.querySelector('button[data-testid="caret"]');
     if (!caret || isInsideQuote(caret, article)) return null;
     let moreSlot = caret;
@@ -155,8 +171,10 @@
   }
 
   // The header's Follow button, and Following once it is clicked. X names its test id after the
-  // author's id, so only the ending is matched, which works in every language.
-  const FOLLOW_SELECTOR = 'button[data-testid$="-follow"], button[data-testid$="-unfollow"]';
+  // author's id, so only the ending is matched, which works in every language. The new app has
+  // no test id: it labels the button with the author's handle.
+  const FOLLOW_SELECTOR =
+    'button[data-testid$="-follow"], button[data-testid$="-unfollow"], button[aria-label^="Follow @"], button[aria-label^="Unfollow @"]';
 
   // What does not belong in the picture: the header's buttons, the download buttons in the action
   // bar, everything below that bar (the reply sorting, the last border) and the ALT badges. The bar
@@ -770,6 +788,9 @@
     for (const attr of Array.from(btn.attributes)) {
       if (attr.name !== 'class' && attr.name !== 'role') btn.removeAttribute(attr.name);
     }
+    // The clone must not look like Grok's button to the next scan or the hide rules.
+    const svg = btn.querySelector('svg');
+    if (svg) svg.removeAttribute('data-icon');
     btn.setAttribute('type', 'button');
     btn.setAttribute('data-testid', BTN_TESTID);
     btn.setAttribute('aria-label', LABEL);
