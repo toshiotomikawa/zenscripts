@@ -215,7 +215,7 @@
     const tweetId = getTweetId(article);
     // Old app by test id; new app by its pre-wrap text box, which no name or handle carries.
     // Translated posts have no lang, so the language mark alone would miss them.
-    const textEl = ownOf(article, '[data-testid="tweetText"], div[dir="auto"][lang], div[dir="auto"].whitespace-pre-wrap')[0];
+    const textEl = ownOf(article, '[data-testid="tweetText"], div[dir="auto"][lang], div[dir="auto"].whitespace-pre-wrap:not([aria-hidden])')[0];
     return {
       tweetId,
       text: textEl ? textOf(textEl).trim() : '',
