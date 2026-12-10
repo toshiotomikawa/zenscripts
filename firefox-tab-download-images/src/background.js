@@ -4,13 +4,57 @@ browser.runtime.onInstalled.addListener(() => {
   browser.menus.create({ id: "download-images", title: "Download &Images", contexts: ["tab"] });
 });
 
+// Right-clicking a selected tab acts on the whole selection, like Firefox's own tab items.
+async function targets(tab) {
+  return tab.highlighted ? browser.tabs.query({ windowId: tab.windowId, highlighted: true }) : [tab];
+}
+
 browser.menus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== "download-images") return;
-  // Right-clicking a selected tab acts on the whole selection, like Firefox's own tab items.
-  await downloadAll(tab.highlighted
-    ? await browser.tabs.query({ windowId: tab.windowId, highlighted: true })
-    : [tab]);
+  await downloadAll(await targets(tab));
 });
+
+// The menu item names how many images it will save, like Firefox's "Close 3 Tabs".
+let shownId = 0;
+browser.menus.onShown.addListener(async (info, tab) => {
+  if (!info.contexts.includes("tab") || !tab) return;
+  const id = ++shownId;
+  const count = (await Promise.all((await targets(tab)).map(showsImage))).filter(Boolean).length;
+  if (id !== shownId) return;
+  await browser.menus.update("download-images", { title: menuTitle(count) });
+  browser.menus.refresh();
+});
+
+browser.menus.onHidden.addListener(() => {
+  shownId++;
+  browser.menus.update("download-images", { title: menuTitle(null) });
+});
+
+function menuTitle(count) {
+  if (count === null) return "Download &Images";
+  return count === 1 ? "Download 1 &Image" : `Download ${count} &Images`;
+}
+
+// Whether a tab is showing an image, without loading it.
+async function showsImage(tab) {
+  const url = tab.url || "";
+  if (/^data:image\//i.test(url)) return true;
+  if (!/^(https?|blob):/i.test(url)) return false;
+  // An unloaded tab keeps its title, and Firefox titles an image "name (PNG Image, 10 × 10 pixels)".
+  // A tab titled only by its address (SVG images have no such title) is judged by the extension.
+  if (tab.discarded) {
+    return IMAGE_TITLE.test(tab.title) || (url.endsWith(tab.title) && IMAGE_EXTENSION.test(url.split(/[?#]/)[0]));
+  }
+  try {
+    // Injected at once: waiting for a page to finish loading would hold back the whole count.
+    const [{ result }] = await browser.scripting.executeScript({
+      target: { tabId: tab.id }, func: () => document.contentType, injectImmediately: true,
+    });
+    return /^image\//i.test(result || "");
+  } catch {
+    return false;
+  }
+}
 
 // The shortcut acts on the selected tabs of the current window (the current tab alone when none are selected).
 browser.commands.onCommand.addListener(async (command) => {
@@ -107,6 +151,7 @@ function revoke(id) {
 }
 
 const IMAGE_EXTENSION = /\.(avif|bmp|gif|heic|heif|ico|jfif|jpe?g|jxl|png|svg|tiff?|webp)$/i;
+const IMAGE_TITLE = /\([^()]*,[^()]*\d\s×\s\d[^()]*\)/;
 const EXTENSIONS = {
   "image/jpeg": "jpg", "image/pjpeg": "jpg", "image/svg+xml": "svg", "image/x-png": "png",
   "image/x-icon": "ico", "image/vnd.microsoft.icon": "ico",
