@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         x-screenshot-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.5.1
+// @version      1.5.2
 // @description  Add a native-styled screenshot button next to Grok in each post's header on X/Twitter, which saves a clean, evenly padded picture of the post in the current theme to Downloads and copies it.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-screenshot-button
@@ -665,6 +665,13 @@
           if (clone.hasAttribute(WASH_ATTR)) clone.style.setProperty('background-color', 'transparent', 'important');
           // The text can come out a hair wider than on screen; its box widens with it instead of wrapping it.
           if (clone.hasAttribute(FIT_ATTR)) clone.style.setProperty('width', 'auto', 'important');
+          // X's stylesheet takes the underline and the link colour off its links. The copied styles skip what equals a link
+          // without an address, so the renderer's browser would give every such link its own underline and link colour,
+          // names and handles included. A skipped value is what the link inherits, so it is set to that.
+          if (clone.tagName === 'A') {
+            if (!clone.style.getPropertyValue('text-decoration-line')) clone.style.setProperty('text-decoration-line', 'none', 'important');
+            if (!clone.style.getPropertyValue('color')) clone.style.setProperty('color', 'inherit', 'important');
+          }
         },
         onCreateForeignObjectSvg: () => {
           context.drawImageCount = Math.min(context.drawImageCount, MAX_REDRAWS);
