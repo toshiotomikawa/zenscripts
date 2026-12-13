@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.12.2
+// @version      1.12.3
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -1966,9 +1966,9 @@
       // Follow back, Unfollow, translations), so getHiddenNodes matches the handle itself.
       const FOLLOW_SELECTOR = 'button[data-testid$="-follow"], button[data-testid$="-unfollow"]';
 
-      // What does not belong in the picture: the header's buttons, the download buttons in the action
-      // bar, everything below that bar (the reply sorting, the last border) and the ALT badges. The bar
-      // itself stays, for its counts.
+      // What does not belong in the picture: the header's buttons, the "Show translation" row, the
+      // download buttons in the action bar, everything below that bar (the reply sorting, the last
+      // border) and the ALT badges. The bar itself stays, for its counts.
       function getHiddenNodes(article) {
         const hidden = new Set(
           article.querySelectorAll(`[${HEADER_SLOT_ATTR}], [data-x-img-dl-slot], [data-x-vid-dl-slot], ${FOLLOW_SELECTOR}`)
@@ -1981,6 +1981,24 @@
           for (const b of article.querySelectorAll('button[aria-label*="@"]')) {
             if (!isInsideQuote(b, article) && handle.test(b.getAttribute('aria-label') || '')) hidden.add(b);
           }
+        }
+        // New app: the unexpanded "Show translation" row under the author line (a Grok icon span and
+        // a button, 2 children; an expanded translation adds a "Translated from ..." span between them).
+        for (const svg of article.querySelectorAll('svg[data-icon="icon-logo-grok"]')) {
+          if (svg.closest('button')) continue;
+          const icon = svg.parentElement;
+          const box = icon && icon.tagName === 'SPAN' ? icon.parentElement : null;
+          if (
+            !box ||
+            box.children.length !== 2 ||
+            box.firstElementChild !== icon ||
+            box.lastElementChild.tagName !== 'BUTTON'
+          ) {
+            continue;
+          }
+          const row = box.parentElement;
+          const hasGear = row && row.querySelector(':scope > button svg[data-icon="icon-settings"]');
+          hidden.add(hasGear ? row : box);
         }
         const header = getGrokSlot(article);
         if (header) {
@@ -2388,6 +2406,22 @@
         };
       }
 
+      // Hides the excluded nodes on the page while measuring and cloning, so removing a block row
+      // such as "Show translation" shifts the underlay pictures along with the text and closes its gap.
+      function hideNodes(hidden) {
+        const saved = [];
+        for (const node of hidden) {
+          saved.push([node, node.getAttribute('style')]);
+          node.style.setProperty('display', 'none', 'important');
+        }
+        return () => {
+          for (const [node, css] of saved) {
+            if (css === null) node.removeAttribute('style');
+            else node.setAttribute('style', css);
+          }
+        };
+      }
+
       // Loads the pictures X has not loaded yet, without waiting for ever.
       function loadImages(article) {
         const loads = Array.from(article.querySelectorAll('img'), (img) => {
@@ -2412,12 +2446,14 @@
         };
 
         const restoreVideos = await standInForVideos(article);
+        let restoreHidden = () => {};
         let restoreText = () => {};
         let shot;
         let items = [];
         let end;
         try {
           await loadImages(article);
+          restoreHidden = hideNodes(hidden);
           restoreText = keepTextWhole(article);
           // Pictures are drawn straight onto the canvas, under a render of the post without them:
           // some Firefox setups leave pictures blank inside the renderer's drawing.
@@ -2487,6 +2523,7 @@
           article.removeAttribute(WASH_ATTR);
           for (const node of article.querySelectorAll(`[${WASH_ATTR}]`)) node.removeAttribute(WASH_ATTR);
           restoreText();
+          restoreHidden();
           restoreVideos();
         }
 
