@@ -8,6 +8,7 @@ Userscripts and small Windows tools for calmer, cleaner computing.
 |---|---|
 | [discord-copy-username](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/discord-copy-username/discord-copy-username.user.js) | Copies a member's username from the moderator view |
 | [instagram-download-images-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/instagram-download-images-button/instagram-download-images-button.user.js) | Saves a post's photo at highest available quality |
+| [old-reddit-screenshot-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/old-reddit-screenshot-button/old-reddit-screenshot-button.user.js) | Saves a clean, evenly padded picture of a post or comment to Downloads and copies it |
 | [page-download-markdown](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/page-download-markdown/page-download-markdown.user.js) | Saves any page as a Markdown file for AI agents, from the script manager's menu or with `Alt+Shift+M` (overrides the page's own) |
 | [whatsapp-toggle-sidebar](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/whatsapp-toggle-sidebar/whatsapp-toggle-sidebar.user.js) | Adds a button that hides or shows the chat list |
 | [wikipedia-seamless-background](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/wikipedia-seamless-background/wikipedia-seamless-background.user.js) | Fixes Wikipedia's mismatched background colors |
