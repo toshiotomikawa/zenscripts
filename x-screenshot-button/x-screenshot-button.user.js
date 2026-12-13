@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         x-screenshot-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.5.4
+// @version      1.5.5
 // @description  Add a native-styled screenshot button next to Grok in each post's header on X/Twitter, which saves a clean, evenly padded picture of the post in the current theme to Downloads and copies it.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-screenshot-button
@@ -215,6 +215,14 @@
       const row = box.parentElement;
       const hasGear = row && row.querySelector(':scope > button svg[data-icon="icon-settings"]');
       if (hasGear) hidden.add(row);
+    }
+    // New app: while the like animation plays, the filled heart stays at opacity 0 behind the
+    // outline heart and Lottie burst; skip those temporary siblings and reveal the filled heart
+    // in onCloneEachNode so captures right after liking still show it.
+    for (const heart of article.querySelectorAll('[data-engagement-icon] svg[data-icon="icon-heart-fill"]')) {
+      for (const sibling of heart.parentElement.children) {
+        if (sibling !== heart) hidden.add(sibling);
+      }
     }
     const header = getHeaderSlots(article);
     if (header) {
@@ -701,6 +709,10 @@
           if (clone.hasAttribute(WASH_ATTR)) clone.style.setProperty('background-color', 'transparent', 'important');
           // The text can come out a hair wider than on screen; its box widens with it instead of wrapping it.
           if (clone.hasAttribute(FIT_ATTR)) clone.style.setProperty('width', 'auto', 'important');
+          // X keeps the filled heart at opacity 0 during its ~1.4 s like animation; show it immediately.
+          if (clone.tagName.toLowerCase() === 'svg' && clone.getAttribute('data-icon') === 'icon-heart-fill') {
+            clone.style.setProperty('opacity', '1', 'important');
+          }
           // X's stylesheet takes the underline and the link colour off its links. The copied styles skip what equals a link
           // without an address, so the renderer's browser would give every such link its own underline and link colour,
           // names and handles included. A skipped value is what the link inherits, so it is set to that.

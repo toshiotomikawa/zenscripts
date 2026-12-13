@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.12.4
+// @version      1.12.5
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -2000,6 +2000,14 @@
           const hasGear = row && row.querySelector(':scope > button svg[data-icon="icon-settings"]');
           if (hasGear) hidden.add(row);
         }
+        // New app: while the like animation plays, the filled heart stays at opacity 0 behind the
+        // outline heart and Lottie burst; skip those temporary siblings and reveal the filled heart
+        // in onCloneEachNode so captures right after liking still show it.
+        for (const heart of article.querySelectorAll('[data-engagement-icon] svg[data-icon="icon-heart-fill"]')) {
+          for (const sibling of heart.parentElement.children) {
+            if (sibling !== heart) hidden.add(sibling);
+          }
+        }
         const header = getGrokSlot(article);
         if (header) {
           hidden.add(header.slot);
@@ -2485,6 +2493,10 @@
               if (clone.hasAttribute(WASH_ATTR)) clone.style.setProperty('background-color', 'transparent', 'important');
               // The text can come out a hair wider than on screen; its box widens with it instead of wrapping it.
               if (clone.hasAttribute(FIT_ATTR)) clone.style.setProperty('width', 'auto', 'important');
+              // X keeps the filled heart at opacity 0 during its ~1.4 s like animation; show it immediately.
+              if (clone.tagName.toLowerCase() === 'svg' && clone.getAttribute('data-icon') === 'icon-heart-fill') {
+                clone.style.setProperty('opacity', '1', 'important');
+              }
               // X's stylesheet takes the underline and the link colour off its links. The copied styles skip what equals a link
               // without an address, so the renderer's browser would give every such link its own underline and link colour,
               // names and handles included. A skipped value is what the link inherits, so it is set to that.
