@@ -4,14 +4,44 @@ Userscripts and small Windows tools for calmer, cleaner computing.
 
 ## Userscripts
 
+Install [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/), then click a script's name. Installed scripts update from this repository.
+
+A script's `@name` and `@namespace` must never change: userscript managers recognise an installed script by that pair, so a new one installs a duplicate instead of an update.
+
+### Discord
+
 | Script | What it does |
 |---|---|
 | [discord-copy-username](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/discord-copy-username/discord-copy-username.user.js) | Copies a member's username from the moderator view |
+
+### Instagram
+
+| Script | What it does |
+|---|---|
 | [instagram-download-images-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/instagram-download-images-button/instagram-download-images-button.user.js) | Saves a post's photo at highest available quality |
+
+### Reddit
+
+| Script | What it does |
+|---|---|
 | [old-reddit-screenshot-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/old-reddit-screenshot-button/old-reddit-screenshot-button.user.js) | Saves a clean, evenly padded picture of a post or comment to Downloads and copies it |
-| [page-download-markdown](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/page-download-markdown/page-download-markdown.user.js) | Saves any page as a Markdown file for AI agents, from the script manager's menu or with `Alt+Shift+M` (overrides the page's own) |
+
+### WhatsApp
+
+| Script | What it does |
+|---|---|
 | [whatsapp-toggle-sidebar](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/whatsapp-toggle-sidebar/whatsapp-toggle-sidebar.user.js) | Adds a button that hides or shows the chat list |
+
+### Wikipedia
+
+| Script | What it does |
+|---|---|
 | [wikipedia-seamless-background](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/wikipedia-seamless-background/wikipedia-seamless-background.user.js) | Fixes Wikipedia's mismatched background colors |
+
+### X
+
+| Script | What it does |
+|---|---|
 | [x-clean-left-sidebar](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-clean-left-sidebar/x-clean-left-sidebar.user.js) | Hides `Calls`, `Creator Studio`, and `Premium` |
 | [x-copy-content-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-copy-content-button/x-copy-content-button.user.js) | Copies a post's text and images next to Grok |
 | [x-copy-link-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-copy-link-button/x-copy-link-button.user.js) | Copies a post's link next to Grok |
@@ -27,12 +57,24 @@ Userscripts and small Windows tools for calmer, cleaner computing.
 | [x-hide-subscribe-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-subscribe-button/x-hide-subscribe-button.user.js) | Hides the Premium card in the sidebar |
 | [x-hide-whats-happening](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-whats-happening/x-hide-whats-happening.user.js) | Hides the trending box in the sidebar |
 | [x-screenshot-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-screenshot-button/x-screenshot-button.user.js) | Saves a clean, evenly padded picture of a post to Downloads and copies it, next to Grok |
+
+### YouTube
+
+| Script | What it does |
+|---|---|
 | [youtube-no-translate-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/youtube-no-translate-button/youtube-no-translate-button.user.js) | Removes the translate button from comments |
+
+### Any website
+
+| Script | What it does |
+|---|---|
+| [page-download-markdown](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/page-download-markdown/page-download-markdown.user.js) | Saves any page as a Markdown file for AI agents, from the script manager's menu or with `Alt+Shift+M` (overrides the page's own) |
+
+### Every site at once
+
+| Script | What it does |
+|---|---|
 | [zen-scripts-full](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/zen-scripts-full/zen-scripts-full.user.js) | Bundles every site-specific userscript in this repository into one script |
-
-Install [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/), then click a script's name. Installed scripts update from this repository.
-
-A script's `@name` and `@namespace` must never change: userscript managers recognise an installed script by that pair, so a new one installs a duplicate instead of an update.
 
 ## Firefox
 
