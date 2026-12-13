@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.12.3
+// @version      1.12.4
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -1998,7 +1998,7 @@
           }
           const row = box.parentElement;
           const hasGear = row && row.querySelector(':scope > button svg[data-icon="icon-settings"]');
-          hidden.add(hasGear ? row : box);
+          if (hasGear) hidden.add(row);
         }
         const header = getGrokSlot(article);
         if (header) {
@@ -2406,11 +2406,11 @@
         };
       }
 
-      // Hides the excluded nodes on the page while measuring and cloning, so removing a block row
+      // Hides nodes on the page while measuring and cloning, so removing a block row
       // such as "Show translation" shifts the underlay pictures along with the text and closes its gap.
-      function hideNodes(hidden) {
+      function hideNodes(nodes) {
         const saved = [];
-        for (const node of hidden) {
+        for (const node of nodes) {
           saved.push([node, node.getAttribute('style')]);
           node.style.setProperty('display', 'none', 'important');
         }
@@ -2453,7 +2453,7 @@
         let end;
         try {
           await loadImages(article);
-          restoreHidden = hideNodes(hidden);
+          restoreHidden = hideNodes([...hidden].filter((n) => n.querySelector(':scope > button svg[data-icon="icon-settings"]')));
           restoreText = keepTextWhole(article);
           // Pictures are drawn straight onto the canvas, under a render of the post without them:
           // some Firefox setups leave pictures blank inside the renderer's drawing.
