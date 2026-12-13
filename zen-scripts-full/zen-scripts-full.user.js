@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.12.9
+// @version      1.12.10
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, Reddit, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -25,6 +25,7 @@
 // @match        https://x.com/*
 // @match        https://twitter.com/*
 // @match        https://old.reddit.com/*
+// @match        https://www.reddit.com/*
 // @match        https://www.youtube.com/*
 // @require      https://cdn.jsdelivr.net/npm/modern-screenshot@4.7.0/dist/index.js#sha384-5Ua3TI0kiMYH8QdNy+vc5IWS3MTa2DzQEm/uKFDQ+/biJctek9hiSP6moIm2PVog
 // @run-at       document-start
@@ -2871,9 +2872,11 @@
   // ---------------------------------------------------------------------------
   // old-reddit-screenshot-button
   // ---------------------------------------------------------------------------
-  if (host === 'old.reddit.com') {
+  if (host === 'old.reddit.com' || host === 'www.reddit.com') {
     onReady(function oldRedditScreenshotButton() {
     'use strict';
+    // www.reddit.com serves the old design to accounts that opted out of the redesign.
+    if (!document.getElementById('sr-header-area')) return;
 
     const SLOT_ATTR = 'data-old-reddit-screenshot-slot';
     // Only posts and comments get a button: a "load more comments" stub is a .thing too, with the

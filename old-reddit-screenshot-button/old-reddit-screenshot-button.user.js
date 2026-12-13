@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         old-reddit-screenshot-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.0.3
+// @version      1.0.4
 // @description  Add a screenshot button to posts and comments on old Reddit, which saves a clean, evenly padded picture in the current theme to Downloads and copies it.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/old-reddit-screenshot-button
@@ -10,6 +10,7 @@
 // @downloadURL  https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/old-reddit-screenshot-button/old-reddit-screenshot-button.user.js
 // @license      MIT
 // @match        https://old.reddit.com/*
+// @match        https://www.reddit.com/*
 // @require      https://cdn.jsdelivr.net/npm/modern-screenshot@4.7.0/dist/index.js#sha384-5Ua3TI0kiMYH8QdNy+vc5IWS3MTa2DzQEm/uKFDQ+/biJctek9hiSP6moIm2PVog
 // @run-at       document-idle
 // @grant        GM_addStyle
@@ -25,6 +26,9 @@
 
 (function () {
   'use strict';
+
+  // www.reddit.com serves the old design to accounts that opted out of the redesign.
+  if (!document.getElementById('sr-header-area')) return;
 
   const SLOT_ATTR = 'data-old-reddit-screenshot-slot';
   // Only posts and comments get a button: a "load more comments" stub is a .thing too, with the
