@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.12.11
+// @version      1.12.12
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, Reddit, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -1108,6 +1108,7 @@
 
       /* x-hide-grok-button */
       nav > a[href="/i/grok"],
+      article [role="group"]:has(> [data-engagement-action="reply"]) button:has(svg[data-icon="icon-logo-grok"]),
       article div:not([data-zenscripts-header-slot]):has(> button:not([data-testid]) svg):has(+ div button[data-testid="caret"]),
       article span:not([data-zenscripts-header-slot]):has(> button svg[data-icon="icon-logo-grok"]):has(+ button[data-slot="xds-menu-trigger"]),
 
@@ -1979,13 +1980,15 @@
       // no test id and labels the button with the author's handle in its own wording (Follow,
       // Follow back, Unfollow, translations), so getHiddenNodes matches the handle itself.
       const FOLLOW_SELECTOR = 'button[data-testid$="-follow"], button[data-testid$="-unfollow"]';
+      // The new app's timeline posts have a Grok button among the action bar's buttons.
+      const BAR_GROK_SELECTOR = '[role="group"]:has(> [data-engagement-action="reply"]) button:has(svg[data-icon="icon-logo-grok"])';
 
       // What does not belong in the picture: the header's buttons, the "Show translation" row, the
-      // download buttons in the action bar, everything below that bar (the reply sorting, the last
-      // border) and the ALT badges. The bar itself stays, for its counts.
+      // Grok and download buttons in the action bar, everything below that bar (the reply sorting,
+      // the last border) and the ALT badges. The bar itself stays, for its counts.
       function getHiddenNodes(article) {
         const hidden = new Set(
-          article.querySelectorAll(`[${HEADER_SLOT_ATTR}], [data-x-img-dl-slot], [data-x-vid-dl-slot], ${FOLLOW_SELECTOR}`)
+          article.querySelectorAll(`[${HEADER_SLOT_ATTR}], [data-x-img-dl-slot], [data-x-vid-dl-slot], ${FOLLOW_SELECTOR}, ${BAR_GROK_SELECTOR}`)
         );
         // New app: the Follow button by the author's handle in its label, whatever the wording.
         // The handle must end there: another account whose name starts with it is not this author.
@@ -2475,7 +2478,12 @@
         let end;
         try {
           await loadImages(article);
-          restoreHidden = hideNodes([...hidden].filter((n) => n.querySelector(':scope > button svg[data-icon="icon-settings"]')));
+          // Hidden on the page itself during the capture, so what stays closes up around them.
+          restoreHidden = hideNodes(
+            [...hidden].filter(
+              (n) => n.matches(BAR_GROK_SELECTOR) || n.querySelector(':scope > button svg[data-icon="icon-settings"]')
+            )
+          );
           restoreText = keepTextWhole(article);
           // Pictures are drawn straight onto the canvas, under a render of the post without them:
           // some Firefox setups leave pictures blank inside the renderer's drawing.
