@@ -43,8 +43,8 @@ A script's `@name` and `@namespace` must never change: userscript managers recog
 | Script | What it does |
 |---|---|
 | [x-clean-left-sidebar](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-clean-left-sidebar/x-clean-left-sidebar.user.js) | Hides `Calls`, `Creator Studio`, and `Premium` |
-| [x-copy-content-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-copy-content-button/x-copy-content-button.user.js) | Copies a post's text and images next to Grok |
-| [x-copy-link-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-copy-link-button/x-copy-link-button.user.js) | Copies a post's link next to Grok |
+| [x-copy-content-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-copy-content-button/x-copy-content-button.user.js) | Copies a post's text and images from its header |
+| [x-copy-link-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-copy-link-button/x-copy-link-button.user.js) | Copies a post's link from its header |
 | [x-download-images-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-download-images-button/x-download-images-button.user.js) | Saves a post's images at original quality, also with `D` |
 | [x-download-videos-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-download-videos-button/x-download-videos-button.user.js) | Saves a post's videos at source quality, also with `D` |
 | [x-hide-analytics-banner](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-analytics-banner/x-hide-analytics-banner.user.js) | Hides the `Access your post analytics` banner |
@@ -56,7 +56,7 @@ A script's `@name` and `@namespace` must never change: userscript managers recog
 | [x-hide-not-verified-banner](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-not-verified-banner/x-hide-not-verified-banner.user.js) | Hides the `not verified yet` banner on profiles |
 | [x-hide-subscribe-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-subscribe-button/x-hide-subscribe-button.user.js) | Hides the Premium card in the sidebar |
 | [x-hide-whats-happening](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-whats-happening/x-hide-whats-happening.user.js) | Hides the trending box in the sidebar |
-| [x-screenshot-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-screenshot-button/x-screenshot-button.user.js) | Saves a clean, evenly padded picture of a post to Downloads and copies it, next to Grok |
+| [x-screenshot-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-screenshot-button/x-screenshot-button.user.js) | Saves a clean, evenly padded picture of a post to Downloads and copies it, from its header |
 
 ### YouTube
 

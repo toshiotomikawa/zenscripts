@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         x-copy-content-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.0.1
-// @description  Add a native-styled copy content button next to Grok in each post's header on X/Twitter, which copies the post's text and images to the clipboard for sharing.
+// @version      1.0.2
+// @description  Add a native-styled copy content button in each post's header on X/Twitter, which copies the post's text and images to the clipboard for sharing.
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-copy-content-button
 // @supportURL   https://github.com/toshiotomikawa/zenscripts/issues
@@ -108,9 +108,9 @@
     return null;
   }
 
-  // Grok's slot: in the new app by its icon name, in the old app the slot before More.
-  // Neither is a label, so both work in every language. Our own buttons sit before Grok
-  // and carry the header slot mark, so they are skipped.
+  // Header anchor: Grok's slot when present, otherwise More (timeline posts in the new app
+  // put Grok in the action bar instead). Matched by icon/test-id rather than label, so both
+  // work in every language. Our own buttons sit before the anchor and carry HEADER_SLOT_ATTR.
   function getGrokSlot(article) {
     for (const svg of article.querySelectorAll('button svg[data-icon="icon-logo-grok"]')) {
       const btn = svg.closest('button');
@@ -122,6 +122,11 @@
       if (!moreBtn) continue;
       return { slot, btn, moreSlot: moreBtn };
     }
+    for (const use of article.querySelectorAll('button[data-slot="xds-menu-trigger"] svg use[href="#icon-more-dots-hor"]')) {
+      const moreBtn = use.closest('button');
+      if (!moreBtn || isInsideQuote(moreBtn, article) || moreBtn.closest(`[${HEADER_SLOT_ATTR}]`)) continue;
+      return { slot: moreBtn, btn: moreBtn, moreSlot: moreBtn };
+    }
     const caret = article.querySelector('button[data-testid="caret"]');
     if (!caret || isInsideQuote(caret, article)) return null;
     let moreSlot = caret;
@@ -131,7 +136,7 @@
     let slot = moreSlot.previousElementSibling;
     while (slot && slot.hasAttribute(HEADER_SLOT_ATTR)) slot = slot.previousElementSibling;
     const btn = slot && slot.querySelector('button:not([data-testid])');
-    return btn && btn.querySelector('svg') ? { slot, btn } : null;
+    return btn && btn.querySelector('svg') ? { slot, btn } : { slot: moreSlot, btn: caret };
   }
 
   // The post's text as typed: emoji come back from their images, short links in full.
@@ -352,9 +357,16 @@
     }
   }
 
-  // A copy of Grok's own slot, so size, spacing and colours match whatever X renders.
+  // A copy of the header anchor slot, so size, spacing and colours match whatever X renders.
   function buildSlot(grok) {
-    const slot = grok.slot.cloneNode(true);
+    let slot;
+    if (grok.slot.tagName === 'BUTTON') {
+      slot = document.createElement('span');
+      slot.className = 'flex';
+      slot.appendChild(grok.slot.cloneNode(true));
+    } else {
+      slot = grok.slot.cloneNode(true);
+    }
     slot.setAttribute(HEADER_SLOT_ATTR, '1');
     slot.setAttribute(SLOT_ATTR, '1');
     for (const el of slot.querySelectorAll('[id]')) el.removeAttribute('id');
