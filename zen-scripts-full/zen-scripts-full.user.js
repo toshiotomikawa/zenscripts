@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.12.12
+// @version      1.12.13
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, Reddit, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -1970,6 +1970,19 @@
         return null;
       }
 
+      // An article's own page shows the article as the post: a cover, a title (the post's only h1) and a
+      // short line with its reading time, then the whole text. Found by structure, so it works in every
+      // language. Returns the title and the last line of that heading block, or null for any other post.
+      function getArticleHead(article) {
+        const title = [...article.querySelectorAll('h1')].find((h) => !isInsideQuote(h, article));
+        if (!title) return null;
+        const next = title.nextElementSibling;
+        // The line under the title is one short line; without it, the next box is the text itself.
+        const height = next ? next.getBoundingClientRect().height : 0;
+        const line = height > 0 && height <= parseFloat(getComputedStyle(next).fontSize) * 3 && next.textContent.trim();
+        return { title, last: line ? next : title };
+      }
+
       // The "ALT" badge over a picture is a button of its own.
       function isAltBadge(node) {
         return node.tagName === 'BUTTON' && node.textContent.trim().toUpperCase() === 'ALT';
@@ -1985,7 +1998,8 @@
 
       // What does not belong in the picture: the header's buttons, the "Show translation" row, the
       // Grok and download buttons in the action bar, everything below that bar (the reply sorting,
-      // the last border) and the ALT badges. The bar itself stays, for its counts.
+      // the last border) and the ALT badges. The bar itself stays, for its counts. An article ends
+      // under its title block: the text below it, and the bar, stay out.
       function getHiddenNodes(article) {
         const hidden = new Set(
           article.querySelectorAll(`[${HEADER_SLOT_ATTR}], [data-x-img-dl-slot], [data-x-vid-dl-slot], ${FOLLOW_SELECTOR}, ${BAR_GROK_SELECTOR}`)
@@ -2030,16 +2044,19 @@
           hidden.add(header.slot);
           hidden.add(header.moreSlot);
         }
-        const bar = getActionBar(article);
-        for (let node = bar; node && node !== article; node = node.parentElement) {
+        const head = getArticleHead(article);
+        for (let node = head ? head.last : getActionBar(article); node && node !== article; node = node.parentElement) {
           for (let next = node.nextElementSibling; next; next = next.nextElementSibling) hidden.add(next);
         }
         return hidden;
       }
 
       // Where the post's buttons end, from the post's top. The picture ends there: under a post on its own
-      // page, X keeps the room of what is left out and draws a line after it.
+      // page, X keeps the room of what is left out and draws a line after it. An article ends under
+      // its reading time.
       function buttonsEnd(article, hidden) {
+        const head = getArticleHead(article);
+        if (head) return head.last.getBoundingClientRect().bottom - article.getBoundingClientRect().top;
         const bar = getActionBar(article);
         const parts = bar ? [...bar.querySelectorAll('button, a, svg')].filter((node) => !isHidden(node, hidden, article)) : [];
         const box = article.getBoundingClientRect();
@@ -2395,11 +2412,12 @@
 
       // The picture can draw text a hair wider than the page does (a font add-on, say): whatever fits on
       // screen must not wrap or be cut in the picture. Returns the function that undoes this.
-      function keepTextWhole(article) {
+      function keepTextWhole(article, hidden) {
         const loose = [];
         // Everything is measured before anything changes.
         for (const el of article.querySelectorAll('*')) {
-          // Skips inline text, empty boxes and what the screen already cuts.
+          // Skips what the picture leaves out, inline text, empty boxes and what the screen already cuts.
+          if (isHidden(el, hidden, article)) continue;
           if (!el.clientHeight || !el.textContent.trim()) continue;
           const style = getComputedStyle(el);
           // Tall letters overflow a line by a pixel or so; a cut line overflows by far more.
@@ -2484,7 +2502,7 @@
               (n) => n.matches(BAR_GROK_SELECTOR) || n.querySelector(':scope > button svg[data-icon="icon-settings"]')
             )
           );
-          restoreText = keepTextWhole(article);
+          restoreText = keepTextWhole(article, hidden);
           // Pictures are drawn straight onto the canvas, under a render of the post without them:
           // some Firefox setups leave pictures blank inside the renderer's drawing.
           markWashes(article);
