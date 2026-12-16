@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         x-download-images-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.2.1
+// @version      1.2.2
 // @description  Add a native-styled download button to image tweets on X/Twitter to save all images at original quality, also with the D key.
 // @author       toshiotomikawa
+// @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHJ4PSI1IiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTYuMTUgNi4xNUM3LjY4IDQuNzQgOS43NyA0IDEyIDRDMTYuNDggNCAyMCA3LjU2IDIwIDEyQzIwIDE2LjQ4IDE2LjQzIDIwIDExLjkgMjBDNy40NSAyMCA0IDE2LjY1IDQgMTIuMThDNCAxMS4wOSA0LjE5IDEwLjA5IDQuNTUgOS4xNSIvPjxwYXRoIGQ9Ik0xMC43NSA5TDE0LjUgMTJMMTAuNzUgMTUiLz48L2c+PC9zdmc+
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-download-images-button
 // @supportURL   https://github.com/toshiotomikawa/zenscripts/issues
 // @updateURL    https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-download-images-button/x-download-images-button.user.js
@@ -24,10 +25,13 @@
   const BTN_TESTID = 'x-img-dl-btn';
   const SLOT_ATTR = 'data-x-img-dl-slot';
   const CIRCLE_ATTR = 'data-x-img-dl-circle';
-  // Exact downward-arrow mirror of X's own Share icon (24x24 viewBox, 2px stroke geometry).
-  const DOWNLOAD_PATH =
-    'M12 16.41l-5.7-5.7 1.41-1.42L11 12.59V3h2v9.59l3.3-3.3 1.41 1.42L12 16.41z' +
-    'M21 15l-.02 3.51c0 1.38-1.12 2.49-2.5 2.49H5.5C4.11 21 3 19.88 3 18.5V15h2v3.5c0 .28.22.5.5.5h12.98c.28 0 .5-.22.5-.5L19 15h2z';
+  // 2px round strokes on X's 24x24 grid.
+  const DOWNLOAD_PATHS = [
+    'M20 11V7A2 2 0 0 0 18 5H6A2 2 0 0 0 4 7V17A2 2 0 0 0 6 19H12',
+    'M9.5 8.5a1 1 0 1 1 -2 0 1 1 0 1 1 2 0z',
+    'M7.25 15.5L9.5 13.25L11 14.75L14.125 11.625L15.5 13',
+    'M18 15V21M15.5 18.5L18 21L20.5 18.5',
+  ];
 
   GM_addStyle(`
     button[data-testid="${BTN_TESTID}"]:hover > div,
@@ -332,9 +336,18 @@
       }
       const g = svg.querySelector('g') || svg;
       while (g.firstChild) g.removeChild(g.firstChild);
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      path.setAttribute('d', DOWNLOAD_PATH);
-      g.appendChild(path);
+      // X's clone is a filled icon; these are 2px strokes on the same 24x24 grid.
+      svg.setAttribute('viewBox', '0 0 24 24');
+      for (const d of DOWNLOAD_PATHS) {
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', d);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', 'currentColor');
+        path.setAttribute('stroke-width', '2');
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('stroke-linejoin', 'round');
+        g.appendChild(path);
+      }
     }
 
     btn.addEventListener('click', (e) => {

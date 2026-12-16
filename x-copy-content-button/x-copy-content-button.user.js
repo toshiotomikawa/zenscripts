@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         x-copy-content-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.0.2
+// @version      1.0.3
 // @description  Add a native-styled copy content button in each post's header on X/Twitter, which copies the post's text and images to the clipboard for sharing.
 // @author       toshiotomikawa
+// @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHJ4PSI1IiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTYuMTUgNi4xNUM3LjY4IDQuNzQgOS43NyA0IDEyIDRDMTYuNDggNCAyMCA3LjU2IDIwIDEyQzIwIDE2LjQ4IDE2LjQzIDIwIDExLjkgMjBDNy40NSAyMCA0IDE2LjY1IDQgMTIuMThDNCAxMS4wOSA0LjE5IDEwLjA5IDQuNTUgOS4xNSIvPjxwYXRoIGQ9Ik0xMC43NSA5TDE0LjUgMTJMMTAuNzUgMTUiLz48L2c+PC9zdmc+
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/x-copy-content-button
 // @supportURL   https://github.com/toshiotomikawa/zenscripts/issues
 // @updateURL    https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-copy-content-button/x-copy-content-button.user.js
@@ -35,8 +36,9 @@
   // Outline icons on X's own 24x24 grid, drawn with a 2px round stroke like its other icons.
   const ICONS = {
     idle: [
-      'M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2',
-      'M4 10a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z',
+      'M8 7.5V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-2',
+      'M6 7.5h8a2 2 0 0 1 2 2v8.5a2 2 0 0 1 -2 2H6a2 2 0 0 1 -2 -2V9.5a2 2 0 0 1 2 -2z',
+      'M7.5 12h5m-5 3.5h5',
     ],
     done: ['M5 12.5l4.5 4.5L19 7.5'],
     warn: ['M12 3.5l9.5 16.5h-19z', 'M12 10v4.5', 'M12 17.5h.01'],

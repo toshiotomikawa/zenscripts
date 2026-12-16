@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.12.15
+// @version      1.12.16
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, Reddit, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
+// @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHJ4PSI1IiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTYuMTUgNi4xNUM3LjY4IDQuNzQgOS43NyA0IDEyIDRDMTYuNDggNCAyMCA3LjU2IDIwIDEyQzIwIDE2LjQ4IDE2LjQzIDIwIDExLjkgMjBDNy40NSAyMCA0IDE2LjY1IDQgMTIuMThDNCAxMS4wOSA0LjE5IDEwLjA5IDQuNTUgOS4xNSIvPjxwYXRoIGQ9Ik0xMC43NSA5TDE0LjUgMTJMMTAuNzUgMTUiLz48L2c+PC9zdmc+
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
 // @supportURL   https://github.com/toshiotomikawa/zenscripts/issues
 // @updateURL    https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/zen-scripts-full/zen-scripts-full.user.js
@@ -1134,9 +1135,18 @@
       }
     `);
 
-    const DOWNLOAD_PATH =
-      'M12 16.41l-5.7-5.7 1.41-1.42L11 12.59V3h2v9.59l3.3-3.3 1.41 1.42L12 16.41z' +
-      'M21 15l-.02 3.51c0 1.38-1.12 2.49-2.5 2.49H5.5C4.11 21 3 19.88 3 18.5V15h2v3.5c0 .28.22.5.5.5h12.98c.28 0 .5-.22.5-.5L19 15h2z';
+    // 2px round strokes on X's 24x24 grid.
+    const IMAGE_PATHS = [
+      'M20 11V7A2 2 0 0 0 18 5H6A2 2 0 0 0 4 7V17A2 2 0 0 0 6 19H12',
+      'M9.5 8.5a1 1 0 1 1 -2 0 1 1 0 1 1 2 0z',
+      'M7.25 15.5L9.5 13.25L11 14.75L14.125 11.625L15.5 13',
+      'M18 15V21M15.5 18.5L18 21L20.5 18.5',
+    ];
+    const VIDEO_PATHS = [
+      'M11.75 18H6A2 2 0 0 1 4 16V6A2 2 0 0 1 6 4H17A2 2 0 0 1 19 6V10',
+      'M9 8L14 11L9 14Z',
+      'M17.5 13V20M15 17.5L17.5 20L20 17.5',
+    ];
 
     function isInsideQuote(node, article) {
       let cur = node && node.parentElement;
@@ -1304,9 +1314,18 @@
         }
         const g = svg.querySelector('g') || svg;
         while (g.firstChild) g.removeChild(g.firstChild);
-        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.setAttribute('d', DOWNLOAD_PATH);
-        g.appendChild(path);
+        // X's clone is a filled icon; these are 2px strokes on the same 24x24 grid.
+        svg.setAttribute('viewBox', '0 0 24 24');
+        for (const d of opts.paths) {
+          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('d', d);
+          path.setAttribute('fill', 'none');
+          path.setAttribute('stroke', 'currentColor');
+          path.setAttribute('stroke-width', '2');
+          path.setAttribute('stroke-linecap', 'round');
+          path.setAttribute('stroke-linejoin', 'round');
+          g.appendChild(path);
+        }
       }
 
       btn.addEventListener('click', (e) => {
@@ -1662,6 +1681,7 @@
             slotAttr: IMG_SLOT_ATTR,
             testId: IMG_TESTID,
             circleAttr: IMG_CIRCLE_ATTR,
+            paths: IMAGE_PATHS,
             label,
             onClick: downloadTweetImages,
           });
@@ -1687,6 +1707,7 @@
             slotAttr: VID_SLOT_ATTR,
             testId: VID_TESTID,
             circleAttr: VID_CIRCLE_ATTR,
+            paths: VIDEO_PATHS,
             label,
             onClick: downloadTweetVideos,
           });
@@ -1862,10 +1883,14 @@
           'M4 9a2 2 0 0 1 2-2h1.5l1.2-2h6.6l1.2 2H18a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z',
           'M12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
         ],
-        link: ['M9 7H7a5 5 0 0 0 0 10h2', 'M15 7h2a5 5 0 0 1 0 10h-2', 'M8.5 12h7'],
+        link: [
+          'M11.576 7.05 L13.556 5.07 A3.8 3.8 0 0 1 18.93 10.444 L14.97 14.404 A3.4 3.4 0 0 1 10.162 14.404 L9.56 13.803',
+          'M12.424 16.95L10.444 18.93A3.8 3.8 0 0 1 5.07 13.556L9.03 9.596A3.4 3.4 0 0 1 13.838 9.596L14.44 10.197',
+        ],
         content: [
-          'M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2',
-          'M4 10a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z',
+          'M8 7.5V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-2',
+          'M6 7.5h8a2 2 0 0 1 2 2v8.5a2 2 0 0 1 -2 2H6a2 2 0 0 1 -2 -2V9.5a2 2 0 0 1 2 -2z',
+          'M7.5 12h5m-5 3.5h5',
         ],
         done: ['M5 12.5l4.5 4.5L19 7.5'],
         warn: ['M12 3.5l9.5 16.5h-19z', 'M12 10v4.5', 'M12 17.5h.01'],
