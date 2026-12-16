@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.12.14
+// @version      1.12.15
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, Reddit, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -1879,6 +1879,8 @@
       const FEATURES = [SCREENSHOT, LINK, CONTENT];
       // Marks the button in a Trending story's header, which pictures the story instead of a post.
       const TRENDING_ATTR = 'data-x-screenshot-trending';
+      const FLOW_ATTR = 'data-x-screenshot-flow';
+      const MARGIN_ATTR = 'data-x-screenshot-margin';
       const TRENDING_PATH = /^\/i\/trending\/(\d+)/;
 
       GM_addStyle(
@@ -2486,16 +2488,31 @@
         return header ? { id, header, story: title.parentElement, title } : null;
       }
 
-      // The summary ends at the story's last line in the headline's colour; the grey note under it stays out.
-      function summaryEnd({ story, title }) {
+      // The summary is the story's last box in the headline's colour. What follows it, the grey note above
+      // all, is left out of the picture.
+      function afterSummary({ story, title }) {
         const color = getComputedStyle(title).color;
-        const last = [...story.children].reverse().find((el) => getComputedStyle(el).color === color);
-        return last.getBoundingClientRect().bottom - story.getBoundingClientRect().top;
+        const boxes = [...story.children];
+        const summary = boxes.findLastIndex((el) => getComputedStyle(el).color === color);
+        return new Set(boxes.slice(summary + 1));
+      }
+
+      // The renderer reads the default styles of an about:blank iframe, which Firefox still has in quirks
+      // mode, so a real margin of 0 on a heading or a paragraph looks like the default there and is not
+      // copied: the picture then gives it a margin and pushes the text down. These tags carry their margins
+      // to the clone in an attribute (the library clears part of a clone's inline style).
+      const MARGIN_TAGS = 'p, ul, ol, dl, dd, blockquote, pre, h1, h2, h3, h4, h5, h6, figure, hr, fieldset, address';
+
+      function markMargins(root) {
+        for (const el of root.querySelectorAll(MARGIN_TAGS)) {
+          const style = getComputedStyle(el);
+          el.setAttribute(MARGIN_ATTR, `${style.marginTop} ${style.marginRight} ${style.marginBottom} ${style.marginLeft}`);
+        }
       }
 
       // One box of the page drawn without what is hidden in it, cut where `end` says: a post, or a box of
-      // a Trending story.
-      async function drawPart({ node: article, hidden: findHidden, end: findEnd }, background, scale, picture, report) {
+      // a Trending story. With `flow`, its text boxes grow when the render wraps a line more than the screen.
+      async function drawPart({ node: article, hidden: findHidden, end: findEnd, flow }, background, scale, picture, report) {
         const hidden = findHidden();
         const restoreVideos = await standInForVideos(article);
         let restoreHidden = () => {};
@@ -2511,14 +2528,19 @@
             )
           );
           restoreText = keepTextWhole(article, hidden);
+          markMargins(article);
+          if (flow) for (const box of article.children) box.setAttribute(FLOW_ATTR, '');
           // Pictures are drawn straight onto the canvas, under a render of the post without them:
           // some Firefox setups leave pictures blank inside the renderer's drawing.
           markWashes(article);
           items = underlayItems(article, hidden, scale);
-          end = findEnd(hidden);
+          end = findEnd?.(hidden);
+          // Room below for the lines the render may add; the picture is trimmed to what is drawn.
+          const height = article.getBoundingClientRect().height * (flow ? 1.5 : 1);
           const context = await modernScreenshot.createContext(article, {
             autoDestruct: true,
             scale,
+            ...(flow && { height }),
             timeout: MEDIA_WAIT_MS,
             fetchFn: (url) => picture(url).then((pic) => (pic ? pic.dataUrl : false)),
             // Copying only the styles that show keeps it quick.
@@ -2541,6 +2563,8 @@
               if (clone.hasAttribute(WASH_ATTR)) clone.style.setProperty('background-color', 'transparent', 'important');
               // The text can come out a hair wider than on screen; its box widens with it instead of wrapping it.
               if (clone.hasAttribute(FIT_ATTR)) clone.style.setProperty('width', 'auto', 'important');
+              if (clone.hasAttribute(FLOW_ATTR)) clone.style.setProperty('height', 'auto', 'important');
+              if (clone.hasAttribute(MARGIN_ATTR)) clone.style.setProperty('margin', clone.getAttribute(MARGIN_ATTR), 'important');
               // The Trending button keeps its room, unseen, so the icons beside it stay where they are.
               if (clone.hasAttribute(TRENDING_ATTR)) clone.style.setProperty('opacity', '0', 'important');
               // X keeps the filled heart at opacity 0 during its ~1.4 s like animation; show it immediately.
@@ -2566,7 +2590,7 @@
               const box = article.getBoundingClientRect();
               // Sized as the renderer sizes its canvas, so neither is stretched to fit the other.
               under.width = Math.floor(box.width * scale);
-              under.height = Math.floor(box.height * scale);
+              under.height = Math.floor(height * scale);
               const ctx = under.getContext('2d');
               ctx.fillStyle = background;
               ctx.fillRect(0, 0, under.width, under.height);
@@ -2576,7 +2600,7 @@
           const ctx = under.getContext('2d');
           ctx.drawImage(page, 0, 0, under.width, under.height);
           ctx.fillStyle = background;
-          ctx.fillRect(0, Math.ceil(end * scale), under.width, under.height);
+          if (end !== undefined) ctx.fillRect(0, Math.ceil(end * scale), under.width, under.height);
           report.missing += lost;
           return under;
         } finally {
@@ -2584,6 +2608,8 @@
           for (const node of article.querySelectorAll(`[${UNDER_ATTR}]`)) node.removeAttribute(UNDER_ATTR);
           article.removeAttribute(WASH_ATTR);
           for (const node of article.querySelectorAll(`[${WASH_ATTR}]`)) node.removeAttribute(WASH_ATTR);
+          for (const box of article.children) box.removeAttribute(FLOW_ATTR);
+          for (const node of article.querySelectorAll(`[${MARGIN_ATTR}]`)) node.removeAttribute(MARGIN_ATTR);
           restoreText();
           restoreHidden();
           restoreVideos();
@@ -2762,7 +2788,7 @@
             name: `trending_${found.id}.png`,
             parts: [
               { node: found.header, hidden: () => new Set(), end: () => found.header.getBoundingClientRect().height },
-              { node: found.story, hidden: () => new Set(), end: () => summaryEnd(found) },
+              { node: found.story, hidden: () => afterSummary(found), flow: true },
             ],
           };
         }
