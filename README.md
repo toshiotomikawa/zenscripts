@@ -56,7 +56,7 @@ A script's `@name` and `@namespace` must never change: userscript managers recog
 | [x-hide-not-verified-banner](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-not-verified-banner/x-hide-not-verified-banner.user.js) | Hides the `not verified yet` banner on profiles |
 | [x-hide-subscribe-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-subscribe-button/x-hide-subscribe-button.user.js) | Hides the Premium card in the sidebar |
 | [x-hide-whats-happening](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-whats-happening/x-hide-whats-happening.user.js) | Hides the trending box in the sidebar |
-| [x-screenshot-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-screenshot-button/x-screenshot-button.user.js) | Saves a clean, evenly padded picture of a post to Downloads and copies it, from its header |
+| [x-screenshot-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-screenshot-button/x-screenshot-button.user.js) | Saves a clean, evenly padded picture of a post, or of a Trending story's headline and summary, to Downloads and copies it, from its header |
 
 ### YouTube
 

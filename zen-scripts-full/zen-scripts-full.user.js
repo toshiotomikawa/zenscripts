@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.12.13
+// @version      1.12.14
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, Reddit, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @homepageURL  https://github.com/toshiotomikawa/zenscripts/tree/main/zen-scripts-full
@@ -1877,17 +1877,20 @@
       const CONTENT = { id: 'content', label: 'Copy content', testid: 'x-copy-content-btn', slotAttr: 'data-x-copy-content-slot', circleAttr: 'data-x-copy-content-circle' };
       // Left to right, then Grok.
       const FEATURES = [SCREENSHOT, LINK, CONTENT];
+      // Marks the button in a Trending story's header, which pictures the story instead of a post.
+      const TRENDING_ATTR = 'data-x-screenshot-trending';
+      const TRENDING_PATH = /^\/i\/trending\/(\d+)/;
 
       GM_addStyle(
         FEATURES.map((f) => `
-          button[data-testid="${f.testid}"]:hover div[dir="ltr"],
-          button[data-testid="${f.testid}"]:focus-visible div[dir="ltr"],
-          button[data-testid="${f.testid}"]:hover svg,
-          button[data-testid="${f.testid}"]:focus-visible svg {
+          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):hover div[dir="ltr"],
+          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):focus-visible div[dir="ltr"],
+          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):hover svg,
+          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):focus-visible svg {
             color: rgb(29, 155, 240) !important;
           }
-          button[data-testid="${f.testid}"]:hover [${f.circleAttr}],
-          button[data-testid="${f.testid}"]:focus-visible [${f.circleAttr}] {
+          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):hover [${f.circleAttr}],
+          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):focus-visible [${f.circleAttr}] {
             background-color: rgba(29, 155, 240, 0.1) !important;
           }
           button[data-testid="${f.testid}"][data-state="done"] div[dir="ltr"],
@@ -2474,24 +2477,29 @@
         return Promise.race([Promise.all(loads), new Promise((resolve) => setTimeout(resolve, MEDIA_WAIT_MS))]);
       }
 
-      // A picture of the post alone, in the page's own theme, with the same space on every side.
-      async function renderPost(article, report) {
-        // Let the button show it is busy before the heavy work starts.
-        await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
-        const hidden = getHiddenNodes(article);
-        const background = getComputedStyle(document.body).backgroundColor;
-        const scale = Math.max(2, window.devicePixelRatio || 1);
-        // Each picture is loaded once.
-        const loaded = new Map();
-        const picture = (url) => {
-          if (!loaded.has(url)) loaded.set(url, loadPicture(url));
-          return loaded.get(url);
-        };
+      // A Trending story (a "Today's News" item) is not a post: its header bar and its text are two boxes of
+      // one column. Found by address and structure, so it works in every language.
+      function getTrendingStory() {
+        const id = TRENDING_PATH.exec(location.pathname)?.[1];
+        const title = id && document.querySelector('[data-top-chrome] ~ div > h1');
+        const header = title && title.parentElement.parentElement.querySelector(':scope > [data-top-chrome]');
+        return header ? { id, header, story: title.parentElement, title } : null;
+      }
 
+      // The summary ends at the story's last line in the headline's colour; the grey note under it stays out.
+      function summaryEnd({ story, title }) {
+        const color = getComputedStyle(title).color;
+        const last = [...story.children].reverse().find((el) => getComputedStyle(el).color === color);
+        return last.getBoundingClientRect().bottom - story.getBoundingClientRect().top;
+      }
+
+      // One box of the page drawn without what is hidden in it, cut where `end` says: a post, or a box of
+      // a Trending story.
+      async function drawPart({ node: article, hidden: findHidden, end: findEnd }, background, scale, picture, report) {
+        const hidden = findHidden();
         const restoreVideos = await standInForVideos(article);
         let restoreHidden = () => {};
         let restoreText = () => {};
-        let shot;
         let items = [];
         let end;
         try {
@@ -2507,7 +2515,7 @@
           // some Firefox setups leave pictures blank inside the renderer's drawing.
           markWashes(article);
           items = underlayItems(article, hidden, scale);
-          end = buttonsEnd(article, hidden);
+          end = findEnd(hidden);
           const context = await modernScreenshot.createContext(article, {
             autoDestruct: true,
             scale,
@@ -2533,6 +2541,8 @@
               if (clone.hasAttribute(WASH_ATTR)) clone.style.setProperty('background-color', 'transparent', 'important');
               // The text can come out a hair wider than on screen; its box widens with it instead of wrapping it.
               if (clone.hasAttribute(FIT_ATTR)) clone.style.setProperty('width', 'auto', 'important');
+              // The Trending button keeps its room, unseen, so the icons beside it stay where they are.
+              if (clone.hasAttribute(TRENDING_ATTR)) clone.style.setProperty('opacity', '0', 'important');
               // X keeps the filled heart at opacity 0 during its ~1.4 s like animation; show it immediately.
               if (clone.tagName.toLowerCase() === 'svg' && clone.getAttribute('data-icon') === 'icon-heart-fill') {
                 clone.style.setProperty('opacity', '1', 'important');
@@ -2567,8 +2577,8 @@
           ctx.drawImage(page, 0, 0, under.width, under.height);
           ctx.fillStyle = background;
           ctx.fillRect(0, Math.ceil(end * scale), under.width, under.height);
-          shot = under;
-          report.missing = lost;
+          report.missing += lost;
+          return under;
         } finally {
           article.removeAttribute(UNDER_ATTR);
           for (const node of article.querySelectorAll(`[${UNDER_ATTR}]`)) node.removeAttribute(UNDER_ATTR);
@@ -2577,6 +2587,34 @@
           restoreText();
           restoreHidden();
           restoreVideos();
+        }
+      }
+
+      // A picture of the parts, one under the other, in the page's own theme, with the same space on every side.
+      async function renderShot(parts, report) {
+        // Let the button show it is busy before the heavy work starts.
+        await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+        const background = getComputedStyle(document.body).backgroundColor;
+        const scale = Math.max(2, window.devicePixelRatio || 1);
+        // Each picture is loaded once.
+        const loaded = new Map();
+        const picture = (url) => {
+          if (!loaded.has(url)) loaded.set(url, loadPicture(url));
+          return loaded.get(url);
+        };
+
+        const drawn = [];
+        for (const part of parts) drawn.push(await drawPart(part, background, scale, picture, report));
+        const shot = document.createElement('canvas');
+        shot.width = Math.max(...drawn.map((canvas) => canvas.width));
+        shot.height = drawn.reduce((sum, canvas) => sum + canvas.height, 0);
+        const stack = shot.getContext('2d');
+        stack.fillStyle = background;
+        stack.fillRect(0, 0, shot.width, shot.height);
+        let y = 0;
+        for (const canvas of drawn) {
+          stack.drawImage(canvas, 0, y);
+          y += canvas.height;
         }
 
         const rgb = background.match(/\d+/g).map(Number);
@@ -2716,16 +2754,35 @@
         flash(btn, LINK, 'done', 'Copied');
       }
 
+      // The file name and the boxes of the button's picture: the Trending story's, or the button's post.
+      function shotOf(btn) {
+        if (btn.hasAttribute(TRENDING_ATTR)) {
+          const found = getTrendingStory();
+          return found && {
+            name: `trending_${found.id}.png`,
+            parts: [
+              { node: found.header, hidden: () => new Set(), end: () => found.header.getBoundingClientRect().height },
+              { node: found.story, hidden: () => new Set(), end: () => summaryEnd(found) },
+            ],
+          };
+        }
+        const article = btn.closest('article');
+        const meta = article && getPostUrl(article);
+        return meta && {
+          name: `${meta.username}_${meta.tweetId}.png`,
+          parts: [{ node: article, hidden: () => getHiddenNodes(article), end: (hidden) => buttonsEnd(article, hidden) }],
+        };
+      }
+
       // The picture is saved to the downloads folder and copied to the clipboard.
       async function takeScreenshot(btn) {
         if (btn.dataset.busy === '1') return;
-        const article = btn.closest('article');
-        const meta = article && getPostUrl(article);
-        if (!meta) return flash(btn, SCREENSHOT, 'error', 'No post found');
+        const job = shotOf(btn);
+        if (!job) return flash(btn, SCREENSHOT, 'error', 'No post found');
 
         btn.dataset.busy = '1';
         const report = { missing: 0 };
-        const png = renderPost(article, report);
+        const png = renderShot(job.parts, report);
         // The clipboard is asked inside the click, with the picture still to come, or the browser refuses.
         const copied = (async () => navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]))().then(
           () => true,
@@ -2735,7 +2792,7 @@
           }
         );
         try {
-          triggerBlobDownload(await png, `${meta.username}_${meta.tweetId}.png`);
+          triggerBlobDownload(await png, job.name);
           const lost = report.missing ? ` (${report.missing} picture${report.missing > 1 ? 's' : ''} missing)` : '';
           if (await copied) flash(btn, SCREENSHOT, lost ? 'error' : 'done', `Saved and copied${lost}`);
           else flash(btn, SCREENSHOT, 'error', `Saved, but the clipboard refused it${lost}`);
@@ -2867,6 +2924,41 @@
         });
       }
 
+      // A copy of the header's More button, so size, spacing, colour and hover match X's icons beside it.
+      function buildTrendingButton(row) {
+        const btn = row.querySelector('button svg use[href="#icon-more-dots-hor"]').closest('button').cloneNode(true);
+        for (const attr of Array.from(btn.attributes)) {
+          if (attr.name !== 'class' && attr.name !== 'style') btn.removeAttribute(attr.name);
+        }
+        btn.setAttribute(TRENDING_ATTR, '1');
+        btn.setAttribute('type', 'button');
+        btn.setAttribute('data-testid', SCREENSHOT.testid);
+        btn.setAttribute('aria-label', SCREENSHOT.label);
+        btn.setAttribute('title', SCREENSHOT.label);
+        setIcon(btn, SCREENSHOT.id);
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          takeScreenshot(btn);
+        });
+        return btn;
+      }
+
+      // Keeps one button in each icon row of a Trending story's header (X has a narrow and a wide one, found by
+      // their More button), in front of X's own icons, and takes it away anywhere else.
+      function syncTrending() {
+        const found = getTrendingStory();
+        const rows = found
+          ? [...found.header.querySelectorAll('button svg use[href="#icon-more-dots-hor"]')].map((use) => use.closest('button').parentElement)
+          : [];
+        for (const btn of document.querySelectorAll(`[${TRENDING_ATTR}]`)) {
+          if (!rows.includes(btn.parentElement)) btn.remove();
+        }
+        for (const row of rows) {
+          if (!row.querySelector(`:scope > [${TRENDING_ATTR}]`)) row.prepend(buildTrendingButton(row));
+        }
+      }
+
       const pending = new Set();
       let scheduled = false;
 
@@ -2874,11 +2966,16 @@
         scheduled = false;
         for (const article of pending) processArticle(article);
         pending.clear();
+        syncTrending();
       }
 
       function queueArticle(article) {
         if (!article) return;
         pending.add(article);
+        schedule();
+      }
+
+      function schedule() {
         if (!scheduled) {
           scheduled = true;
           requestAnimationFrame(flush);
@@ -2896,6 +2993,7 @@
       }
 
       scanRoot(document.body);
+      schedule();
 
       new MutationObserver((mutations) => {
         for (const m of mutations) {
@@ -2903,6 +3001,8 @@
             if (node.nodeType === 1) scanRoot(node);
           }
         }
+        // A page change may only remove nodes, or add none that holds a post.
+        schedule();
       }).observe(document.body, { childList: true, subtree: true });
     });
   }
