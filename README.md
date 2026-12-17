@@ -25,6 +25,7 @@ A script's `@name` and `@namespace` must never change: userscript managers recog
 | Script | What it does |
 |---|---|
 | [old-reddit-screenshot-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/old-reddit-screenshot-button/old-reddit-screenshot-button.user.js) | Saves a clean, evenly padded picture of a post or comment to Downloads and copies it |
+| [reddit-screenshot-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/reddit-screenshot-button/reddit-screenshot-button.user.js) | Does the same for a post or comment on the new design |
 
 ### WhatsApp
 
