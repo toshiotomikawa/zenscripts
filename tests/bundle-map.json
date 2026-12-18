@@ -1,0 +1,34 @@
+{
+  "bundle": "zen-scripts-full/zen-scripts-full.user.js",
+  "kinds": {
+    "section": "has its own banner section in the bundle; the section must equal the standalone body",
+    "css": "its selectors sit under a /* name */ label in the bundle's merged hide rule; both selector sets must be equal",
+    "merged": "folded into the bundle's shared X code with no delimiter of its own; the copy cannot be compared",
+    "none": "not in the bundle (the bundle holds site-specific scripts only)"
+  },
+  "scripts": {
+    "discord-copy-username": "section",
+    "instagram-download-images-button": "section",
+    "old-reddit-screenshot-button": "section",
+    "page-download-markdown": "none",
+    "reddit-screenshot-button": "section",
+    "whatsapp-toggle-sidebar": "section",
+    "wikipedia-seamless-background": "section",
+    "x-clean-left-sidebar": "css",
+    "x-copy-content-button": "merged",
+    "x-copy-link-button": "merged",
+    "x-download-images-button": "merged",
+    "x-download-videos-button": "merged",
+    "x-hide-analytics-banner": "css",
+    "x-hide-creator-subscribe-button": "css",
+    "x-hide-floating-chat-button": "css",
+    "x-hide-floating-grok-button": "css",
+    "x-hide-get-verified-button": "css",
+    "x-hide-grok-button": "css",
+    "x-hide-not-verified-banner": "css",
+    "x-hide-subscribe-button": "css",
+    "x-hide-whats-happening": "css",
+    "x-screenshot-button": "merged",
+    "youtube-no-translate-button": "section"
+  }
+}

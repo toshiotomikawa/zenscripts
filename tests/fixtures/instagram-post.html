@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Fictional feed</title></head>
+<body>
+<!-- Fictional and trimmed: one feed post (header, photo, action bar with Like, Comment, Share and Save).
+     data-rect gives the photo the size the test pretends it has, since jsdom does no layout. -->
+<main role="main">
+  <article>
+    <header><img src="https://scontent.cdninstagram.com/v/t51.2885-19/0_avatar.jpg" alt="" data-rect="0,0,32,32"><a href="/sample_user/">sample_user</a></header>
+    <div><img class="post-photo" src="https://scontent.cdninstagram.com/v/t51.2885-15/0_photo.jpg" alt="" data-rect="0,60,470,470"></div>
+    <div>
+      <section>
+        <div class="bar-a1">
+          <span><div role="button" tabindex="0"><svg aria-label="Like" viewBox="0 0 24 24"><path d="M1 1"></path></svg></div></span>
+          <span><div role="button" tabindex="0"><svg aria-label="Comment" viewBox="0 0 24 24"><path d="M1 1"></path></svg></div></span>
+          <span><div role="button" tabindex="0"><svg aria-label="Share" viewBox="0 0 24 24"><path d="M1 1"></path></svg></div></span>
+        </div>
+        <div class="save-b2"><div role="button" tabindex="0"><svg aria-label="Save" viewBox="0 0 24 24"><polygon points="20 21 12 13.44 4 21 4 3 20 3 20 21"></polygon></svg></div></div>
+      </section>
+    </div>
+    <div data-keep><a href="/p/AAAAAAAAAAA/"><time datetime="2026-01-01T12:00:00.000Z">1d</time></a></div>
+  </article>
+</main>
+</body>
+</html>

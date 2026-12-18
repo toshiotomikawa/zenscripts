@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Fictional thread</title></head>
+<body>
+<!-- Fictional and trimmed: new Reddit's post page. A <template data-shadow> becomes its parent's open
+     shadow root before the script runs, as shreddit-post draws its action row in a shadow root. -->
+<shreddit-app>
+  <shreddit-post id="t3_aaaaaa" post-title="Fictional title" author="sample_user">
+    <template data-shadow>
+      <div data-testid="action-row" class="row">
+        <span data-action-bar-action="upvote"><button aria-label="Upvote">^</button></span>
+        <button data-action-bar-action="comments" class="button-small" style="height: 32px">12</button>
+        <slot name="award-button"></slot>
+        <slot name="share-button"></slot>
+      </div>
+    </template>
+    <a slot="title" href="/r/example/comments/aaaaaa/fictional_title/" data-keep>Fictional title</a>
+    <div slot="text-body" data-keep><p>Fictional post body.</p></div>
+    <button slot="share-button" data-keep>Share</button>
+  </shreddit-post>
+  <shreddit-comment-tree>
+    <shreddit-comment thingid="t1_bbbbbb" author="another_user" depth="0">
+      <div slot="comment" data-keep><p>A fictional comment.</p></div>
+      <shreddit-comment-action-row>
+        <div slot="comment-reply"><button>Reply</button></div>
+        <div slot="comment-share"><button>Share</button></div>
+      </shreddit-comment-action-row>
+      <shreddit-comment thingid="t1_cccccc" author="sample_user" depth="1">
+        <div slot="comment" data-keep><p>A fictional reply.</p></div>
+        <shreddit-comment-action-row>
+          <div slot="comment-reply"><button>Reply</button></div>
+          <div slot="comment-share"><button>Share</button></div>
+        </shreddit-comment-action-row>
+      </shreddit-comment>
+    </shreddit-comment>
+  </shreddit-comment-tree>
+</shreddit-app>
+</body>
+</html>

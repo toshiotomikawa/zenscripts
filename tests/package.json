@@ -1,0 +1,9 @@
+{
+  "name": "zenscripts-tests",
+  "private": true,
+  "description": "Checks for the userscripts. Stage 1 needs only Node; Stage 2 needs jsdom.",
+  "license": "MIT",
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}

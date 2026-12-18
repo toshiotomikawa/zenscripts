@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Fictional timeline</title></head>
+<body>
+<!-- Fictional and trimmed: the structure X's sidebars and profile header use, no real content. -->
+<div id="react-root">
+  <header role="banner">
+    <nav role="navigation">
+      <a href="/home" data-keep>Home</a>
+      <a href="/explore" data-keep>Explore</a>
+      <a href="/i/calls" data-expect="x-clean-left-sidebar">Calls</a>
+      <a href="/i/grok" data-expect="x-hide-grok-button">Grok</a>
+      <a href="/sample_user" data-keep>Profile</a>
+    </nav>
+  </header>
+  <main role="main">
+    <div data-testid="primaryColumn">
+      <div data-testid="UserName">
+        <span>Sample Person</span>
+        <a href="/i/verified-choose" data-expect="x-hide-get-verified-button">Get verified</a>
+      </div>
+      <div data-expect="x-hide-not-verified-banner">
+        <div><a href="/i/premium_sign_up">You aren't verified yet</a></div>
+      </div>
+      <div data-expect="x-hide-analytics-banner">
+        <div><div role="button">Dismiss</div></div>
+        <div><div><a href="/i/account_analytics">Access your post analytics</a></div></div>
+      </div>
+      <div data-keep><a href="/sample_user/creator-subscriptions/subscribe" data-expect="x-hide-creator-subscribe-button">Subscribe</a></div>
+      <div data-keep><p>Ordinary text in the column.</p></div>
+    </div>
+    <div data-testid="sidebarColumn">
+      <div data-expect="x-hide-subscribe-button">
+        <aside><h2>Subscribe to Premium</h2><a href="/i/premium_sign_up">Subscribe</a></aside>
+      </div>
+      <div data-expect="x-hide-whats-happening">
+        <section role="region">
+          <div data-testid="trend">Fictional trend</div>
+          <a href="/explore/tabs/trending">Show more</a>
+        </section>
+      </div>
+      <div data-keep>
+        <section role="region"><h2>Who to follow</h2><a href="/another_user">Another</a></section>
+      </div>
+    </div>
+  </main>
+  <div data-testid="chat-drawer-root" data-expect="x-hide-floating-chat-button"><span>Chat</span></div>
+  <div data-testid="GrokDrawer" data-expect="x-hide-floating-grok-button"><button data-testid="GrokDrawerHeader">Grok</button></div>
+</div>
+</body>
+</html>

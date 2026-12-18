@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Fictional timeline</title></head>
+<body>
+<!-- Fictional and trimmed: two posts in X's web layout (header with Grok and More, text, media, action bar).
+     The first has a photo and quotes another post that has its own photo; the second has a video. -->
+<main role="main">
+  <div data-testid="primaryColumn">
+    <section role="region">
+      <div data-testid="cellInnerDiv">
+        <article data-testid="tweet" role="article" tabindex="0">
+          <div class="row">
+            <div data-testid="User-Name">
+              <a href="/sample_user" role="link"><span>Sample Person</span></a>
+              <a href="/sample_user/status/1000000000000000001" role="link"><time datetime="2026-01-01T12:00:00.000Z">Jan 1</time></a>
+            </div>
+            <div class="header-actions">
+              <div><button aria-label="Grok actions" role="button" type="button"><div dir="ltr" style="color: rgb(83, 100, 113);"><div></div><svg viewBox="0 0 24 24" data-icon="icon-logo-grok"><g><path d="M2 2h20v20H2z"></path></g></svg></div></button></div>
+              <div><div><button data-testid="caret" aria-label="More" role="button" type="button"><div dir="ltr"><svg viewBox="0 0 24 24"><g><path d="M3 12h18"></path></g></svg></div></button></div></div>
+            </div>
+          </div>
+          <div data-testid="tweetText" lang="en" data-keep><span>A fictional post with a picture.</span></div>
+          <div data-testid="tweetPhoto"><img alt="Image" src="https://pbs.twimg.com/media/AAAAAAAAAAAAAAA?format=jpg&amp;name=small"></div>
+          <div role="link" tabindex="0" data-keep>
+            <div data-testid="User-Name"><span>Quoted Person</span><time datetime="2025-12-31T12:00:00.000Z">Dec 31</time></div>
+            <div data-testid="tweetText" lang="en"><span>A quoted fictional post.</span></div>
+            <div data-testid="tweetPhoto"><img alt="Image" src="https://pbs.twimg.com/media/BBBBBBBBBBBBBBB?format=jpg&amp;name=small"></div>
+          </div>
+          <div role="group" aria-label="Fictional counts">
+            <div><button data-testid="reply" aria-label="Reply" type="button"><div dir="ltr"><div></div><svg viewBox="0 0 24 24"><path d="M1 1"></path></svg></div></button></div>
+            <div><button data-testid="retweet" aria-label="Repost" type="button"><div dir="ltr"><div></div><svg viewBox="0 0 24 24"><path d="M1 1"></path></svg></div></button></div>
+            <div><button data-testid="like" aria-label="Like" type="button"><div dir="ltr"><div></div><svg viewBox="0 0 24 24"><path d="M1 1"></path></svg></div></button></div>
+            <div><button data-testid="bookmark" aria-label="Bookmark" type="button"><div dir="ltr"><div></div><svg viewBox="0 0 24 24"><path d="M1 1"></path></svg></div></button></div>
+            <div><button aria-label="Share post" type="button"><div dir="ltr"><div></div><svg viewBox="0 0 24 24"><path d="M1 1"></path></svg></div></button></div>
+          </div>
+        </article>
+      </div>
+      <div data-testid="cellInnerDiv">
+        <article data-testid="tweet" role="article" tabindex="0">
+          <div class="row">
+            <div data-testid="User-Name">
+              <a href="/another_user" role="link"><span>Another Person</span></a>
+              <a href="/another_user/status/1000000000000000002" role="link"><time datetime="2026-01-02T12:00:00.000Z">Jan 2</time></a>
+            </div>
+            <div class="header-actions">
+              <div><button aria-label="Grok actions" role="button" type="button"><div dir="ltr" style="color: rgb(83, 100, 113);"><div></div><svg viewBox="0 0 24 24" data-icon="icon-logo-grok"><g><path d="M2 2h20v20H2z"></path></g></svg></div></button></div>
+              <div><div><button data-testid="caret" aria-label="More" role="button" type="button"><div dir="ltr"><svg viewBox="0 0 24 24"><g><path d="M3 12h18"></path></g></svg></div></button></div></div>
+            </div>
+          </div>
+          <div data-testid="tweetText" lang="en" data-keep><span>A fictional post with a video.</span></div>
+          <div data-testid="videoComponent"><div data-testid="videoPlayer"><video preload="none" poster="https://pbs.twimg.com/amplify_video_thumb/1/img/CCCC.jpg"></video></div></div>
+          <div role="group" aria-label="Fictional counts">
+            <div><button data-testid="reply" aria-label="Reply" type="button"><div dir="ltr"><div></div><svg viewBox="0 0 24 24"><path d="M1 1"></path></svg></div></button></div>
+            <div><button data-testid="like" aria-label="Like" type="button"><div dir="ltr"><div></div><svg viewBox="0 0 24 24"><path d="M1 1"></path></svg></div></button></div>
+            <div><button data-testid="bookmark" aria-label="Bookmark" type="button"><div dir="ltr"><div></div><svg viewBox="0 0 24 24"><path d="M1 1"></path></svg></div></button></div>
+            <div><button aria-label="Share post" type="button"><div dir="ltr"><div></div><svg viewBox="0 0 24 24"><path d="M1 1"></path></svg></div></button></div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

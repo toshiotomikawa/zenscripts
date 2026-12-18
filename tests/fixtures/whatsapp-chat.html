@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Fictional chat</title></head>
+<body>
+<!-- Fictional and trimmed: WhatsApp Web's two columns found by their stable ids (#side, #main).
+     data-rect gives each box the size the test pretends it has, since jsdom does no layout. -->
+<div id="app">
+  <div class="shell-a1" data-rect="0,0,1200,800">
+    <div class="list-b2" data-rect="0,0,400,800">
+      <div id="side" data-rect="0,0,400,800"><div class="chat-row" data-keep>Fictional chat</div></div>
+    </div>
+    <div class="pane-c3" data-rect="400,0,800,800">
+      <div id="main" data-rect="400,0,800,800">
+        <div class="messages-d4" data-rect="400,60,800,680"><div class="msg" data-keep>A fictional message.</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

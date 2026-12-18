@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Fictional watch page</title></head>
+<body>
+<!-- Fictional and trimmed: two comments as YouTube's comment section renders them. -->
+<ytd-app>
+  <ytd-comments id="comments">
+    <ytd-comment-thread-renderer>
+      <ytd-comment-view-model>
+        <div id="body"><yt-attributed-string id="content-text" data-keep>First fictional comment.</yt-attributed-string></div>
+        <div id="action-buttons">
+          <ytd-tri-state-button-view-model class="translate-button"><button>Translate</button></ytd-tri-state-button-view-model>
+          <ytd-button-renderer id="reply-button-end" data-keep><button>Reply</button></ytd-button-renderer>
+        </div>
+      </ytd-comment-view-model>
+    </ytd-comment-thread-renderer>
+    <ytd-comment-thread-renderer>
+      <ytd-comment-view-model>
+        <div id="body"><yt-attributed-string id="content-text" data-keep>Second fictional comment.</yt-attributed-string></div>
+        <div id="action-buttons">
+          <ytd-tri-state-button-view-model class="translate-button"><button>Translate</button></ytd-tri-state-button-view-model>
+          <ytd-tri-state-button-view-model class="like-button" data-keep><button>Like</button></ytd-tri-state-button-view-model>
+        </div>
+      </ytd-comment-view-model>
+    </ytd-comment-thread-renderer>
+  </ytd-comments>
+</ytd-app>
+</body>
+</html>
