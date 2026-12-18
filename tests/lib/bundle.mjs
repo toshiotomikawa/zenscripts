@@ -8,7 +8,7 @@
 const RULE = /^ {2}\/\/ -{20,}$/;
 
 export function sections(bundleSrc) {
-  const lines = bundleSrc.split('\n');
+  const lines = bundleSrc.split(/\r?\n/);
   const found = [];
   for (let i = 0; i + 2 < lines.length; i++) {
     if (RULE.test(lines[i]) && RULE.test(lines[i + 2])) {
