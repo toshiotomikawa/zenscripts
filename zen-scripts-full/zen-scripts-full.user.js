@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.12.18
+// @version      1.12.19
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, Reddit, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHJ4PSI1IiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTYuMTUgNi4xNUM3LjY4IDQuNzQgOS43NyA0IDEyIDRDMTYuNDggNCAyMCA3LjU2IDIwIDEyQzIwIDE2LjQ4IDE2LjQzIDIwIDExLjkgMjBDNy40NSAyMCA0IDE2LjY1IDQgMTIuMThDNCAxMS4wOSA0LjE5IDEwLjA5IDQuNTUgOS4xNSIvPjxwYXRoIGQ9Ik0xMC43NSA5TDE0LjUgMTJMMTAuNzUgMTUiLz48L2c+PC9zdmc+
@@ -2808,6 +2808,25 @@
         flash(btn, LINK, 'done', 'Copied');
       }
 
+      // On the new app, a social-context line (such as a repost) wraps the post's article inside an
+      // outer article whose previous sibling carries the "-social" id suffix (or the repost icon if X
+      // drops the id). Walk up to that outer article so the line is captured; on the old app,
+      // data-testid="socialContext" is already inside the post's article.
+      function getCaptureArticle(article) {
+        const outer = article && article.parentElement;
+        const prev = article && article.previousElementSibling;
+        if (
+          outer &&
+          outer.tagName === 'ARTICLE' &&
+          prev &&
+          (prev.id.endsWith('-social') ||
+            (!prev.querySelector('[role="group"], article') && prev.querySelector('svg[data-icon="icon-repost-fill"]')))
+        ) {
+          return outer;
+        }
+        return article;
+      }
+
       // The file name and the boxes of the button's picture: the Trending story's, or the button's post.
       function shotOf(btn) {
         if (btn.hasAttribute(TRENDING_ATTR)) {
@@ -2820,7 +2839,7 @@
             ],
           };
         }
-        const article = btn.closest('article');
+        const article = getCaptureArticle(btn.closest('article'));
         const meta = article && getPostUrl(article);
         return meta && {
           name: `${meta.username}_${meta.tweetId}.png`,
