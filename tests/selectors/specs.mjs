@@ -22,6 +22,7 @@ const X_HIDE = [
 
 // Keep the marked element in place, changing just the attributes that identify the hook.
 function disableXHook(target) {
+  target.querySelector('svg[data-icon="icon-logo-grok"]')?.removeAttribute('data-icon');
   for (const node of [target, ...target.querySelectorAll('[href], [data-testid]')]) {
     if (node.hasAttribute('href')) node.setAttribute('href', '/unrelated');
     if (node.hasAttribute('data-testid')) node.setAttribute('data-testid', 'unrelated');
@@ -68,7 +69,7 @@ export const specs = [
     fixture: 'x-page-chrome.html',
     url: 'https://x.com/home',
     hook: `[data-expect="${name}"]`,
-    expect: 1,
+    expect: name === 'x-hide-grok-button' ? 2 : 1,
     bundle: true,
     disableHook: disableXHook,
     found: sheetHits(name),

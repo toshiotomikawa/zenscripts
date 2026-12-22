@@ -15,6 +15,20 @@
   </header>
   <main role="main">
     <div data-testid="primaryColumn">
+      <!-- Timeline posts without counts have no role or label on the action bar. -->
+      <article>
+        <div>
+          <div data-engagement-action="reply"><button data-keep>Reply</button></div>
+          <div data-engagement-action="retweet"><button data-keep>Repost</button></div>
+          <div data-engagement-action="like"><button data-keep>Like</button></div>
+          <div>
+            <button data-expect="x-hide-grok-button"><svg data-icon="icon-logo-grok"></svg></button>
+            <div><span data-engagement-action="bookmark"><button data-keep>Bookmark</button></span></div>
+            <button data-engagement-action="share" data-keep>Share</button>
+          </div>
+        </div>
+        <button data-keep><svg data-icon="icon-logo-grok"></svg></button>
+      </article>
       <div data-testid="UserName">
         <span>Sample Person</span>
         <a href="/i/verified-choose" data-expect="x-hide-get-verified-button">Get verified</a>

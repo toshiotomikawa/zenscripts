@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.12.20
+// @version      1.12.21
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, Reddit, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHJ4PSI1IiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTYuMTUgNi4xNUM3LjY4IDQuNzQgOS43NyA0IDEyIDRDMTYuNDggNCAyMCA3LjU2IDIwIDEyQzIwIDE2LjQ4IDE2LjQzIDIwIDExLjkgMjBDNy40NSAyMCA0IDE2LjY1IDQgMTIuMThDNCAxMS4wOSA0LjE5IDEwLjA5IDQuNTUgOS4xNSIvPjxwYXRoIGQ9Ik0xMC43NSA5TDE0LjUgMTJMMTAuNzUgMTUiLz48L2c+PC9zdmc+
@@ -1112,7 +1112,8 @@
 
       /* x-hide-grok-button */
       nav > a[href="/i/grok"],
-      article [role="group"]:has(> [data-engagement-action="reply"]) button:has(svg[data-icon="icon-logo-grok"]),
+      article [role="group"]:has([data-testid="reply"]) button:has(svg[data-icon="icon-logo-grok"]),
+      article div:has(> [data-engagement-action="reply"]) button:has(svg[data-icon="icon-logo-grok"]),
       article div:not([data-zenscripts-header-slot]):has(> button:not([data-testid]) svg):has(+ div button[data-testid="caret"]),
       article span:not([data-zenscripts-header-slot]):has(> button svg[data-icon="icon-logo-grok"]):has(+ button[data-slot="xds-menu-trigger"]),
 
@@ -2026,8 +2027,30 @@
       // no test id and labels the button with the author's handle in its own wording (Follow,
       // Follow back, Unfollow, translations), so getHiddenNodes matches the handle itself.
       const FOLLOW_SELECTOR = 'button[data-testid$="-follow"], button[data-testid$="-unfollow"]';
+      // The prompt can sit beside the two thumbs or beside their wrapper.
+      GM_addStyle('article [data-x-translation-rating] { display: none !important; }');
+
+      function translationRatings(article) {
+        const rows = new Set();
+        const text = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+        for (let node; (node = text.nextNode()); ) {
+          const label = node.data.trim();
+          const known = /^(?:Rate this translation|Avalie (?:esta|essa|a) tradução):?$/i.test(label);
+          if (!known && !label.endsWith(':')) continue;
+          for (let row = node.parentElement; row && row !== article; row = row.parentElement) {
+            if (row.textContent.trim() !== label) break;
+            const buttons = row.querySelectorAll('button');
+            if (buttons.length < 2) continue;
+            const icon = known ? 'svg' : 'svg[data-icon*="thumb"], use[href*="thumb"]';
+            if (buttons.length === 2 && [...buttons].every((b) => b.querySelector(icon))) rows.add(row);
+            break;
+          }
+        }
+        return rows;
+      }
+
       // The new app's timeline posts have a Grok button among the action bar's buttons.
-      const BAR_GROK_SELECTOR = '[role="group"]:has(> [data-engagement-action="reply"]) button:has(svg[data-icon="icon-logo-grok"])';
+      const BAR_GROK_SELECTOR = '[role="group"]:has([data-testid="reply"]) button:has(svg[data-icon="icon-logo-grok"]), div:has(> [data-engagement-action="reply"]) button:has(svg[data-icon="icon-logo-grok"])';
 
       // What does not belong in the picture: the header's buttons, the "Show translation" row, the
       // Grok and download buttons in the action bar, everything below that bar (the reply sorting,
@@ -2037,6 +2060,7 @@
         const hidden = new Set(
           article.querySelectorAll(`[${HEADER_SLOT_ATTR}], [data-x-img-dl-slot], [data-x-vid-dl-slot], ${FOLLOW_SELECTOR}, ${BAR_GROK_SELECTOR}`)
         );
+        for (const row of translationRatings(article)) hidden.add(row);
         // New app: the Follow button by the author's handle in its label, whatever the wording.
         // The handle must end there: another account whose name starts with it is not this author.
         const postMeta = getPostUrl(article);
@@ -2975,6 +2999,11 @@
 
       function processArticle(article) {
         if (!article || !article.isConnected) return;
+        const ratings = translationRatings(article);
+        for (const row of article.querySelectorAll('[data-x-translation-rating]')) {
+          if (!ratings.has(row)) row.removeAttribute('data-x-translation-rating');
+        }
+        for (const row of ratings) row.setAttribute('data-x-translation-rating', '');
         const grok = getGrokSlot(article);
         const hasPost = grok && getPostUrl(article);
         const slots = [];
