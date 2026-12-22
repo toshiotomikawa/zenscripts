@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         x-screenshot-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.5.12
+// @version      1.5.13
 // @description  Add a native-styled screenshot button in each post's header and in a Trending story's header on X/Twitter, which saves a clean, evenly padded picture of the post or story in the current theme to Downloads and copies it.
 // @author       toshiotomikawa
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHJ4PSI1IiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTYuMTUgNi4xNUM3LjY4IDQuNzQgOS43NyA0IDEyIDRDMTYuNDggNCAyMCA3LjU2IDIwIDEyQzIwIDE2LjQ4IDE2LjQzIDIwIDExLjkgMjBDNy40NSAyMCA0IDE2LjY1IDQgMTIuMThDNCAxMS4wOSA0LjE5IDEwLjA5IDQuNTUgOS4xNSIvPjxwYXRoIGQ9Ik0xMC43NSA5TDE0LjUgMTJMMTAuNzUgMTUiLz48L2c+PC9zdmc+
@@ -600,9 +600,9 @@
 
   // The renderer hangs on X's streamed videos, so a still takes each one's place while it works.
   // Returns the function that puts the videos back.
-  async function standInForVideos(article) {
+  async function standInForVideos(article, hidden) {
     const undo = [];
-    const videos = [...article.querySelectorAll('video')];
+    const videos = [...article.querySelectorAll('video')].filter((video) => !hidden || !isHidden(video, hidden, article));
     // Every video's time is read now, before any wait.
     const stills = await Promise.all(videos.map(videoStill));
     for (const [i, video] of videos.entries()) {
@@ -678,8 +678,9 @@
   }
 
   // Loads the pictures X has not loaded yet, without waiting for ever.
-  function loadImages(article) {
+  function loadImages(article, hidden) {
     const loads = Array.from(article.querySelectorAll('img'), (img) => {
+      if (hidden && isHidden(img, hidden, article)) return;
       img.loading = 'eager';
       return img.decode().catch(() => {});
     });
@@ -721,13 +722,14 @@
   // a Trending story. With `flow`, its text boxes grow when the render wraps a line more than the screen.
   async function drawPart({ node: article, hidden: findHidden, end: findEnd, flow }, background, scale, picture, report) {
     const hidden = findHidden();
-    const restoreVideos = await standInForVideos(article);
+    const headOnly = article.tagName === 'ARTICLE' && getArticleHead(article);
+    const restoreVideos = await standInForVideos(article, headOnly && hidden);
     let restoreHidden = () => {};
     let restoreText = () => {};
     let items = [];
     let end;
     try {
-      await loadImages(article);
+      await loadImages(article, headOnly && hidden);
       // Hidden on the page itself during the capture, so what stays closes up around them.
       restoreHidden = hideNodes(
         [...hidden].filter(
@@ -743,11 +745,14 @@
       items = underlayItems(article, hidden, scale);
       end = findEnd?.(hidden);
       // Room below for the lines the render may add; the picture is trimmed to what is drawn.
-      const height = article.getBoundingClientRect().height * (flow ? 1.5 : 1);
-      const context = await modernScreenshot.createContext(article, {
+      const box = article.getBoundingClientRect();
+      const height = headOnly && end > 0 ? Math.ceil(end) : box.height * (flow ? 1.5 : 1);
+      // createContext waits for all media before filtering. Size an empty shell for an article
+      // header, then render the original with its body filtered out.
+      const context = await modernScreenshot.createContext(headOnly ? article.cloneNode(false) : article, {
         autoDestruct: true,
         scale,
-        ...(flow && { height }),
+        ...(headOnly ? { width: box.width, height } : flow && { height }),
         timeout: MEDIA_WAIT_MS,
         fetchFn: (url) => picture(url).then((pic) => (pic ? pic.dataUrl : false)),
         // Copying only the styles that show keeps it quick.
@@ -790,11 +795,11 @@
           context.drawImageCount = Math.min(context.drawImageCount, MAX_REDRAWS);
         },
       });
+      if (headOnly) context.node = article;
       const [page, [under, lost]] = await Promise.all([
         modernScreenshot.domToCanvas(context),
         (async () => {
           const under = document.createElement('canvas');
-          const box = article.getBoundingClientRect();
           // Sized as the renderer sizes its canvas, so neither is stretched to fit the other.
           under.width = Math.floor(box.width * scale);
           under.height = Math.floor(height * scale);
