@@ -45,6 +45,10 @@ Run with [AutoHotkey v2](https://www.autohotkey.com/).
 
 - [`ExplorerPasteIntoSelectedFolder.ahk`](autohotkey/ExplorerPasteIntoSelectedFolder.ahk) pastes into the selected folder in File Explorer; `Ctrl+V` works as usual otherwise.
 
+## Shuffles
+
+[Shuffles](shuffles/README.md) adds `Organize this folder` to the File Explorer background menu: it shuffles the folder's images and videos and renames them into numbered sequences named after the folder.
+
 ## License
 
 [MIT](LICENSE)

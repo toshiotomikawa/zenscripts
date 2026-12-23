@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+*.log
+.shuffles.lock
+mcps/
+screenshots/
+python-path.txt
+hide_and_run.vbs
+setup/setup.reg
