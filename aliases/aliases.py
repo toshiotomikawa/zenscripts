@@ -1,11 +1,11 @@
 """
-aliases.py — Shuffle image files in a folder, then rename them 01.ext, 02.ext, …
+aliases.py — Shuffle image and video files in a folder, then rename them 01.ext, 02.ext, …
 
 Usage: pythonw aliases.py <target_directory>
 
-Names start at 01 and use two digits. A folder with 100 or more images uses as
+Names start at 01 and use two digits. A folder with 100 or more files uses as
 many digits as the count needs (001, 002, …) so the names stay in order.
-Every image shares one sequence. Each file keeps its own extension.
+Every file shares one sequence. Each file keeps its own extension.
 """
 
 import os
@@ -14,20 +14,21 @@ import uuid
 import random
 import pathlib
 
-IMAGE_EXTENSIONS = frozenset({
+MEDIA_EXTENSIONS = frozenset({
     ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".tiff",
     ".webp", ".heic", ".heif", ".avif",
+    ".mp4", ".mov", ".avi", ".mkv", ".wmv", ".flv", ".webm", ".m4v",
 })
 LOCK_FILE = ".aliases.lock"
 TEMP_PREFIX = "_temp_aliases_"
 
 
-def collect_images(target_dir: pathlib.Path) -> list[pathlib.Path]:
+def collect_media(target_dir: pathlib.Path) -> list[pathlib.Path]:
     files = []
     for path in target_dir.iterdir():
         if path.is_symlink() or not path.is_file():
             continue
-        if path.suffix.lower() not in IMAGE_EXTENSIONS:
+        if path.suffix.lower() not in MEDIA_EXTENSIONS:
             continue
         files.append(path)
     return files
@@ -44,13 +45,13 @@ def _temp_path(target_dir: pathlib.Path, suffix: str) -> pathlib.Path:
             return candidate
 
 
-def alias_images(target_dir: pathlib.Path, rng: random.Random | None = None) -> list[tuple[str, str]]:
-    """Shuffle images, then rename them. Returns (old name, new name) pairs."""
+def alias_media(target_dir: pathlib.Path, rng: random.Random | None = None) -> list[tuple[str, str]]:
+    """Shuffle media files, then rename them. Returns (old name, new name) pairs."""
     target_dir = target_dir.resolve()
     if not target_dir.is_dir():
         raise RuntimeError(f"Not a folder:\n{target_dir}")
 
-    files = collect_images(target_dir)
+    files = collect_media(target_dir)
     if not files:
         return []
 
@@ -65,7 +66,7 @@ def alias_images(target_dir: pathlib.Path, rng: random.Random | None = None) -> 
             blocked.append(final)
     if blocked:
         raise RuntimeError(
-            "These names already belong to something that is not an image in this folder:\n"
+            "These names already belong to something that is not a media file in this folder:\n"
             + "\n".join(blocked)
         )
 
@@ -130,7 +131,7 @@ def main() -> None:
         if not target.exists() or not target.is_dir():
             raise RuntimeError(f"Not a folder:\n{target}")
         lock = acquire_lock(target)
-        alias_images(target)
+        alias_media(target)
     except Exception:
         sys.exit(1)
     finally:

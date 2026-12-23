@@ -16,7 +16,7 @@ if ($answer -ne 'Yes') { exit 0 }
 try {
     & (Join-Path $PSScriptRoot 'setup\repair-paths.ps1')
     [System.Windows.Forms.MessageBox]::Show(
-        "Installed. Right-click empty space in a folder and choose Organize this folder.`n`nOn Windows 11, look under Show more options.",
+        "Installed. Right-click empty space in a folder and choose shuffles.`n`nOn Windows 11, look under Show more options.",
         'Shuffles Installed', 'OK', 'Information') | Out-Null
 } catch {
     [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Shuffles Installer - Error', 'OK', 'Error') | Out-Null

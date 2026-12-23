@@ -63,7 +63,7 @@ import tempfile
 
 ELIGIBLE_EXTENSIONS: frozenset[str] = frozenset({
     ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tiff", ".tif",
-    ".webp", ".heic", ".heif",
+    ".webp", ".heic", ".heif", ".avif",
     ".mp4", ".mov", ".avi", ".mkv", ".wmv", ".flv", ".webm", ".m4v",
 })
 
@@ -981,7 +981,7 @@ def main() -> None:
                     f"This folder no longer matches the saved recovery data.\n\n"
                     f"Blocked by hidden files: {rec['blocked']}\n"
                     f"Missing from manifest: {rec['lost']}\n\n"
-                    f"Run Organize again and choose Discard when prompted.",
+                    f"Run shuffles again and choose Discard when prompted.",
                     0x30,
                 )
             elif rec["errors"]:
@@ -1021,8 +1021,6 @@ def main() -> None:
             )
         files = collect_eligible(target_dir)
         if not files:
-            msgbox("Shuffles — Nothing to do",
-                   f"No eligible media files found in:\n{target_dir}", 0x40)
             return
 
         result = shuffle_rename(target_dir, files, folder_name)

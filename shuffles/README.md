@@ -1,6 +1,6 @@
 # Shuffles
 
-Adds **Organize this folder** to the File Explorer menu. It shuffles a folder's images and videos and renames them into numbered sequences named after the folder, one sequence per file type:
+Adds **shuffles** to the File Explorer menu. It shuffles a folder's images and videos and renames them into numbered sequences named after the folder, one sequence per file type:
 
 ```text
 bob-photos-1.jpg
@@ -23,7 +23,7 @@ Needs Python 3.10 or newer. Right-click `installer.ps1` and choose **Run with Po
 
 ## Use
 
-Right-click empty space inside a folder and choose **Organize this folder**. Each run writes `.shuffles_last.log` in that folder.
+Right-click empty space inside a folder and choose **shuffles**. Each run writes `.shuffles_last.log` in that folder.
 
 If a run is interrupted, the next one offers to roll back to the original names (**Yes**), finish the renaming (**No**) or leave the files alone (**Cancel**). It never deletes your media.
 

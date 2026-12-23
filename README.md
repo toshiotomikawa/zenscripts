@@ -49,7 +49,7 @@ Right-click menu tools for File Explorer.
 
 | Tool | What it does |
 |---|---|
-| [aliases](aliases/README.md) | Shuffles a folder's images and renames them `01`, `02`, `03` |
+| [aliases](aliases/README.md) | Shuffles a folder's images and videos and renames them `01`, `02`, `03` |
 | [shuffles](shuffles/README.md) | Shuffles a folder's images and videos and renames them after the folder |
 
 ## License

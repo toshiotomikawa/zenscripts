@@ -1,6 +1,6 @@
 # Aliases
 
-Adds **Alias this folder** to the File Explorer menu. It shuffles a folder's images and renames them into one numbered sequence, each keeping its own extension:
+Adds **aliases** to the File Explorer menu. It shuffles a folder's images and videos and renames them into one numbered sequence, each keeping its own extension:
 
 ```text
 01.jpg
@@ -8,12 +8,13 @@ Adds **Alias this folder** to the File Explorer menu. It shuffles a folder's ima
 03.webp
 ```
 
-A folder with 100 or more images gets as many digits as it needs (`001`, `002`), so the names stay in order.
+A folder with 100 or more files gets as many digits as it needs (`001`, `002`), so the names stay in order.
 
 Supported files:
 
 ```text
 .jpg .jpeg .png .gif .bmp .tif .tiff .webp .heic .heif .avif
+.mp4 .mov .avi .mkv .wmv .flv .webm .m4v
 ```
 
 ## Install
@@ -22,7 +23,7 @@ Needs Python 3.10 or newer. Right-click `installer.ps1` and choose **Run with Po
 
 ## Use
 
-Right-click empty space inside a folder and choose **Alias this folder**.
+Right-click empty space inside a folder and choose **aliases**.
 
 ## Uninstall
 

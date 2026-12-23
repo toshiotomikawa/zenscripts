@@ -15,7 +15,7 @@ if ($answer -ne 'Yes') { exit 0 }
 try {
     & (Join-Path $PSScriptRoot 'setup\repair-paths.ps1')
     [System.Windows.Forms.MessageBox]::Show(
-        "Installed. Right-click empty space in a folder and choose Alias this folder.`n`nOn Windows 11, look under Show more options.",
+        "Installed. Right-click empty space in a folder and choose aliases.`n`nOn Windows 11, look under Show more options.",
         'Aliases Installed', 'OK', 'Information') | Out-Null
 } catch {
     [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Aliases Installer - Error', 'OK', 'Error') | Out-Null

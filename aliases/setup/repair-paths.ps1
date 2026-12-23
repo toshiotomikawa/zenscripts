@@ -3,7 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $SourceDir = Split-Path $PSScriptRoot -Parent
 $InstallDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\Aliases'
-$RuntimeFiles = @('aliases.py', 'installer.ps1', 'uninstaller.ps1', 'setup\repair-paths.ps1')
+$RuntimeFiles = @('aliases.py', 'assets\aliases.ico', 'installer.ps1', 'uninstaller.ps1', 'setup\repair-paths.ps1')
 foreach ($file in $RuntimeFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $SourceDir $file) -PathType Leaf)) {
         throw "Required file missing: $file"
@@ -38,29 +38,21 @@ if ($SourceDir -ne $InstallDir) {
 
 function Reg-Escape([string]$Value) { $Value.Replace('\', '\\').Replace('"', '\"') }
 $Command = '"{0}" "{1}" "%V\."' -f $PythonWindowExe, (Join-Path $InstallDir 'aliases.py')
-# Picture icon from the Windows shell icon library.
-$Icon = (Join-Path $env:SystemRoot 'System32\shell32.dll') + ',140'
+$Icon = Join-Path $InstallDir 'assets\aliases.ico'
+# Explorer stacks "Position"="Top" entries in reverse key-name order, so this
+# key must sort after ShufflesOrganize for aliases to sit above shuffles.
 $regContent = @"
 Windows Registry Editor Version 5.00
 
-[HKEY_CURRENT_USER\Software\Classes\Directory\Background\shell\AliasesAlias]
-@="Alias this folder"
+[HKEY_CURRENT_USER\Software\Classes\Directory\Background\shell\ZenAliases]
+@="aliases"
 "Icon"="$(Reg-Escape $Icon)"
 "Position"="Top"
-"SeparatorAfter"=""
 
-[HKEY_CURRENT_USER\Software\Classes\Directory\Background\shell\AliasesAlias\command]
+[HKEY_CURRENT_USER\Software\Classes\Directory\Background\shell\ZenAliases\command]
 @="$(Reg-Escape $Command)"
 
-[HKEY_CURRENT_USER\Software\Classes\Directory\Background\shell\ShufflesOrganize]
-"Position"="Top"
-
 "@
-# Keep the divider below "Alias this folder" (moved from ShufflesOrganize).
-$OrganizeKey = 'HKCU:\Software\Classes\Directory\Background\shell\ShufflesOrganize'
-if ((Test-Path -LiteralPath $OrganizeKey) -and (Get-Item -LiteralPath $OrganizeKey).GetValue('SeparatorAfter') -ne $null) {
-    Remove-ItemProperty -LiteralPath $OrganizeKey -Name 'SeparatorAfter' -Force
-}
 $RegFile = Join-Path $InstallDir 'setup\setup.reg'
 [IO.File]::WriteAllText($RegFile, $regContent, [Text.Encoding]::Unicode)
 if ($SourceDir -ne $InstallDir) {
@@ -68,11 +60,14 @@ if ($SourceDir -ne $InstallDir) {
 }
 & reg.exe import $RegFile | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "reg import failed: $LASTEXITCODE" }
-$Key = 'HKCU:\Software\Classes\Directory\Background\shell\AliasesAlias'
+$Key = 'HKCU:\Software\Classes\Directory\Background\shell\ZenAliases'
 if ((Get-Item -LiteralPath "$Key\command").GetValue('') -ne $Command) {
     throw 'Registry command verification failed.'
 }
 if ((Get-Item -LiteralPath $Key).GetValue('Icon') -ne $Icon) {
     throw 'Registry icon verification failed.'
 }
+# Remove the entry earlier versions registered.
+$OldKey = 'HKCU:\Software\Classes\Directory\Background\shell\AliasesAlias'
+if (Test-Path -LiteralPath $OldKey) { Remove-Item -LiteralPath $OldKey -Recurse -Force }
 Write-Host "Installed Aliases runtime: $InstallDir"

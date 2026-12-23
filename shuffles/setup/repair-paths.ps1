@@ -3,7 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $SourceDir = Split-Path $PSScriptRoot -Parent
 $InstallDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\Shuffles'
-$RuntimeFiles = @('shuffles.py', 'shuffles.bat', 'assets\icon.ico',
+$RuntimeFiles = @('shuffles.py', 'shuffles.bat', 'assets\shuffles.ico',
     'installer.ps1', 'uninstaller.ps1', 'setup\repair-paths.ps1', 'setup\setup.bat')
 foreach ($file in $RuntimeFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $SourceDir $file) -PathType Leaf)) {
@@ -71,17 +71,17 @@ function Reg-Escape([string]$Value) { $Value.Replace('\', '\\').Replace('"', '\"
 # Shell launches Python directly: no PATH probe, CMD parsing, or VBScript required.
 # The appended \. prevents a trailing backslash (drive roots) escaping the quote.
 $Command = '"{0}" "{1}" "%V\."' -f $PythonWindowExe, (Join-Path $InstallDir 'shuffles.py')
-# Windows' own yellow folder icon; independent of custom icon assets.
-$Icon = (Join-Path $env:SystemRoot 'System32\shell32.dll') + ',3'
+$Icon = Join-Path $InstallDir 'assets\shuffles.ico'
 $EscCommand = Reg-Escape $Command
 $EscIcon = Reg-Escape $Icon
 $regContent = @"
 Windows Registry Editor Version 5.00
 
 [HKEY_CURRENT_USER\Software\Classes\Directory\Background\shell\ShufflesOrganize]
-@="Organize this folder"
+@="shuffles"
 "Icon"="$EscIcon"
 "Position"="Top"
+"SeparatorAfter"=""
 
 [HKEY_CURRENT_USER\Software\Classes\Directory\Background\shell\ShufflesOrganize\command]
 @="$EscCommand"
