@@ -28,3 +28,7 @@ MEMORY.md
 .claude/
 .codex/
 .agents/
+
+# Firefox add-on build output
+web-ext-artifacts/
+.amo-upload-uuid
