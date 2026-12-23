@@ -1,0 +1,5 @@
+__pycache__/
+*.py[cod]
+.aliases.lock
+python-path.txt
+setup/setup.reg

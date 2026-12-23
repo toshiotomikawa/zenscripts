@@ -82,7 +82,6 @@ Windows Registry Editor Version 5.00
 @="Organize this folder"
 "Icon"="$EscIcon"
 "Position"="Top"
-"SeparatorAfter"=""
 
 [HKEY_CURRENT_USER\Software\Classes\Directory\Background\shell\ShufflesOrganize\command]
 @="$EscCommand"
@@ -105,9 +104,6 @@ if ((Get-Item -LiteralPath $Key).GetValue('Icon') -ne $Icon) {
 }
 if ((Get-Item -LiteralPath $Key).GetValue('Position') -ne 'Top') {
     throw 'Registry position verification failed.'
-}
-if ((Get-Item -LiteralPath $Key).GetValue('SeparatorAfter') -ne '') {
-    throw 'Registry separator verification failed.'
 }
 Write-Host "Installed Shuffles runtime: $InstallDir"
 Write-Host 'Source-folder moves no longer require context-menu repair.'
