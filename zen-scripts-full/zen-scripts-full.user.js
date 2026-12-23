@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.12.21
+// @version      1.12.22
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, Reddit, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHJ4PSI1IiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTYuMTUgNi4xNUM3LjY4IDQuNzQgOS43NyA0IDEyIDRDMTYuNDggNCAyMCA3LjU2IDIwIDEyQzIwIDE2LjQ4IDE2LjQzIDIwIDExLjkgMjBDNy40NSAyMCA0IDE2LjY1IDQgMTIuMThDNCAxMS4wOSA0LjE5IDEwLjA5IDQuNTUgOS4xNSIvPjxwYXRoIGQ9Ik0xMC43NSA5TDE0LjUgMTJMMTAuNzUgMTUiLz48L2c+PC9zdmc+
@@ -1198,6 +1198,8 @@
             }
           },
           onerror: () => reject(new Error(`Network error for ${url}`)),
+          onabort: () => reject(new Error('Download cancelled')),
+          ontimeout: () => reject(new Error('Download timed out')),
         });
       });
     }
@@ -1256,6 +1258,26 @@
       return bookmarkBtn ? { bookmarkBtn, slot: directSlotOf(group, bookmarkBtn) } : null;
     }
 
+    // X replaces and reuses post rows. Keep only post and media keys for this page.
+    const downloads = new Map();
+
+    function showDownload(btn, state) {
+      if (state) btn.dataset.xDownload = state;
+      else delete btn.dataset.xDownload;
+      if (state === 'busy') btn.setAttribute('aria-busy', 'true');
+      else btn.removeAttribute('aria-busy');
+    }
+
+    function syncDownload(slot, tweetId) {
+      const btn = slot.querySelector('button');
+      if (!btn) return;
+      const key = tweetId ? btn.dataset.testid + '-' + tweetId : '';
+      const state = downloads.get(key)?.state;
+      if (btn.dataset.xDownloadKey === key && (!key || btn.dataset.xDownload === state)) return;
+      btn.dataset.xDownloadKey = key;
+      showDownload(btn, state);
+    }
+
     function buildButtonSlot(group, article, bookmark, opts) {
       const { bookmarkBtn, slot: templateSlot } = bookmark;
       const shareBtn =
@@ -1299,7 +1321,7 @@
           }
         }
         for (const child of Array.from(inner.children)) {
-          if (!child.querySelector('svg')) child.remove();
+          if (!child.matches('svg') && !child.querySelector('svg')) child.remove();
         }
       }
 
@@ -1332,10 +1354,37 @@
         }
       }
 
-      btn.addEventListener('click', (e) => {
+      let resetTimer;
+      btn.addEventListener('click', async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        opts.onClick(article, btn);
+        syncDownload(cloneSlot, getTweetMeta(article).tweetId);
+        if (btn.dataset.xDownload === 'busy') return;
+        const key = btn.dataset.xDownloadKey;
+        clearTimeout(key ? downloads.get(key)?.timer : resetTimer);
+        const update = (state) => {
+          if (!key) {
+            if (!btn.dataset.xDownloadKey) showDownload(btn, state);
+            return;
+          }
+          if (state) downloads.set(key, { state });
+          else downloads.delete(key);
+          for (const button of document.querySelectorAll(`button[data-x-download-key="${CSS.escape(key)}"]`)) {
+            showDownload(button, state);
+          }
+        };
+        update('busy');
+        let success;
+        try {
+          success = await opts.onClick(article);
+        } finally {
+          if (success) {
+            update('done');
+            const timer = setTimeout(() => update('saved'), 1500);
+            if (key) downloads.get(key).timer = timer;
+            else resetTimer = timer;
+          } else update(null);
+        }
       });
 
       return cloneSlot;
@@ -1362,10 +1411,33 @@
       button[data-testid="${VID_TESTID}"]:focus-visible [${VID_CIRCLE_ATTR}] {
         background-color: rgba(29, 155, 240, 0.1) !important;
       }
-      button[data-testid="${IMG_TESTID}"][data-busy="1"],
-      button[data-testid="${VID_TESTID}"][data-busy="1"] {
-        opacity: 0.5;
+      @keyframes x-media-spin {
+        to { transform: rotate(1turn); }
+      }
+      button[data-x-download="busy"] {
         pointer-events: none;
+      }
+      button[data-x-download="busy"] svg {
+        transform-origin: center;
+        animation: x-media-spin 0.8s linear infinite;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        button[data-x-download="busy"] svg { animation: none; }
+      }
+      button[data-x-download="busy"] path:first-of-type {
+        d: path("M12 3a9 9 0 1 1-9 9");
+      }
+      button[data-x-download="done"] svg {
+        color: rgb(0, 186, 124) !important;
+      }
+      button[data-x-download="done"] path:first-of-type {
+        d: path("M5 12.5l4.5 4.5L19 7.5");
+      }
+      button:is([data-x-download="busy"], [data-x-download="done"]) path ~ path {
+        display: none;
+      }
+      button[data-x-download="saved"] svg {
+        opacity: 0.65;
       }
     `);
 
@@ -1424,28 +1496,26 @@
       return out;
     }
 
-    async function downloadTweetImages(article, btn) {
-      if (btn.dataset.busy === '1') return;
+    async function downloadTweetImages(article) {
       const { username, tweetId } = getTweetMeta(article);
       const images = getOwnImages(article, tweetId);
       if (!images.length) return;
 
-      btn.dataset.busy = '1';
       try {
         const idPart = tweetId || String(Date.now());
         for (let i = 0; i < images.length; i++) {
           const { url, ext } = images[i];
           const filename = `${username}_${idPart}_${i + 1}.${ext}`;
           const blob = await gmGet(url, 'blob');
+          if (!blob?.size) throw new Error('Empty download');
           triggerBlobDownload(blob, filename);
           if (i + 1 < images.length) {
             await new Promise((r) => setTimeout(r, 150));
           }
         }
+        return true;
       } catch (err) {
         console.error('[X image download]', err);
-      } finally {
-        delete btn.dataset.busy;
       }
     }
 
@@ -1571,11 +1641,9 @@
       return fetchVideosFromFxTwitter(tweetId);
     }
 
-    async function downloadTweetVideos(article, btn) {
-      if (btn.dataset.busy === '1') return;
+    async function downloadTweetVideos(article) {
       const { username, tweetId } = getTweetMeta(article);
 
-      btn.dataset.busy = '1';
       try {
         const videos = await resolveTweetVideos(article, tweetId);
         if (!videos.length) {
@@ -1587,15 +1655,15 @@
           const { url, ext } = videos[i];
           const filename = `${username}_${idPart}_${i + 1}.${ext}`;
           const blob = await gmGet(url, 'blob');
+          if (!blob?.size) throw new Error('Empty download');
           triggerBlobDownload(blob, filename);
           if (i + 1 < videos.length) {
             await new Promise((r) => setTimeout(r, 150));
           }
         }
+        return true;
       } catch (err) {
         console.error('[X video download]', err);
-      } finally {
-        delete btn.dataset.busy;
       }
     }
 
@@ -1690,6 +1758,7 @@
             onClick: downloadTweetImages,
           });
         if (imgSlot) {
+          syncDownload(imgSlot, tweetId);
           if (existingImgSlot) {
             const btn = existingImgSlot.querySelector(`button[data-testid="${IMG_TESTID}"]`);
             if (btn && btn.getAttribute('aria-label') !== label) {
@@ -1716,6 +1785,7 @@
             onClick: downloadTweetVideos,
           });
         if (vidSlot) {
+          syncDownload(vidSlot, tweetId);
           if (existingVidSlot) {
             const btn = existingVidSlot.querySelector(`button[data-testid="${VID_TESTID}"]`);
             if (btn && btn.getAttribute('aria-label') !== label) {
@@ -1833,7 +1903,7 @@
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['src', 'poster'],
+        attributeFilter: ['src', 'poster', 'href'],
       });
     });
 
