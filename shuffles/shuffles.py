@@ -44,7 +44,7 @@ When invoked with --quiet:
 Hidden media
 ────────────
 Eligible files with the Windows hidden attribute are unhidden automatically before
-each organize run. Previously skipped hidden files could block Pass 2 by occupying
+each shuffles run. Previously skipped hidden files could block Pass 2 by occupying
 planned final names (e.g. images-52.jpg).
 """
 
@@ -330,9 +330,6 @@ def collect_eligible(target_dir: pathlib.Path) -> list[pathlib.Path]:
         if p.name.startswith(TEMP_PREFIX):
             continue
         if p.suffix.lower() not in ELIGIBLE_EXTENSIONS:
-            continue
-        attrs = get_file_attrs(p)
-        if attrs != -1 and (attrs & 0x02):
             continue
         files.append(p)
     return files
@@ -1016,7 +1013,7 @@ def main() -> None:
             msgbox(
                 "Shuffles — Hidden Files",
                 f"Found {len(hidden_before)} hidden media file(s).\n\n"
-                f"They will be unhidden and included in this organize run.",
+                f"They will be unhidden and included in this shuffles run.",
                 0x40,
             )
         files = collect_eligible(target_dir)

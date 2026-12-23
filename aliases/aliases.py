@@ -45,6 +45,24 @@ def _temp_path(target_dir: pathlib.Path, suffix: str) -> pathlib.Path:
             return candidate
 
 
+def _restore(moved: list[tuple[pathlib.Path, pathlib.Path, pathlib.Path]], finished: int) -> list[str]:
+    """Undo a partial run. Returns the files that could not be restored.
+
+    Finished files go back to their temporary names first: a final name can be
+    another file's original name.
+    """
+    steps = [(final, temp) for _, temp, final in moved[:finished]]
+    steps += [(temp, original) for original, temp, _ in reversed(moved)]
+    failures = []
+    for source, destination in steps:
+        try:
+            if source.exists():
+                source.rename(destination)
+        except OSError as ex:
+            failures.append(f"{source.name} -> {destination.name}: {ex}")
+    return failures
+
+
 def alias_media(target_dir: pathlib.Path, rng: random.Random | None = None) -> list[tuple[str, str]]:
     """Shuffle media files, then rename them. Returns (old name, new name) pairs."""
     target_dir = target_dir.resolve()
@@ -70,32 +88,26 @@ def alias_media(target_dir: pathlib.Path, rng: random.Random | None = None) -> l
             + "\n".join(blocked)
         )
 
-    moved: list[tuple[pathlib.Path, pathlib.Path, str]] = []
+    moved: list[tuple[pathlib.Path, pathlib.Path, pathlib.Path]] = []  # original, temp, final
+    finished = 0
     try:
         for src, final in plan:
             temp = _temp_path(target_dir, src.suffix)
             src.rename(temp)
-            moved.append((src, temp, final))
+            moved.append((src, temp, target_dir / final))
+        for _, temp, final in moved:
+            temp.rename(final)
+            finished += 1
     except OSError as ex:
-        failures = []
-        for original, temp, _ in reversed(moved):
-            try:
-                if temp.exists() and not original.exists():
-                    temp.rename(original)
-            except OSError as restore_error:
-                failures.append(f"{temp.name} -> {original.name}: {restore_error}")
-        detail = f"Could not start renaming.\n\n{ex}"
+        failures = _restore(moved, finished)
+        detail = f"Could not rename.\n\n{ex}"
         if failures:
             detail += "\n\nSome files could not be restored:\n" + "\n".join(failures)
         else:
             detail += "\n\nThe folder was left unchanged."
         raise RuntimeError(detail) from ex
 
-    renamed: list[tuple[str, str]] = []
-    for original, temp, final in moved:
-        temp.rename(target_dir / final)
-        renamed.append((original.name, final))
-    return renamed
+    return [(original.name, final.name) for original, _, final in moved]
 
 
 def acquire_lock(target_dir: pathlib.Path) -> pathlib.Path:

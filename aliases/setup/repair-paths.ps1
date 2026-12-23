@@ -3,6 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $SourceDir = Split-Path $PSScriptRoot -Parent
 $InstallDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\Aliases'
+$SameDir = [IO.Path]::GetFullPath($SourceDir).TrimEnd('\') -eq [IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
 $RuntimeFiles = @('aliases.py', 'assets\aliases.ico', 'installer.ps1', 'uninstaller.ps1', 'setup\repair-paths.ps1')
 foreach ($file in $RuntimeFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $SourceDir $file) -PathType Leaf)) {
@@ -24,7 +25,7 @@ if (-not (Test-Path -LiteralPath $PythonWindowExe -PathType Leaf)) {
     throw 'pythonw.exe must be installed beside python.exe for the hidden context-menu launch.'
 }
 New-Item -ItemType Directory -Path (Join-Path $InstallDir 'setup') -Force | Out-Null
-if ([IO.Path]::GetFullPath($SourceDir).TrimEnd('\') -ne [IO.Path]::GetFullPath($InstallDir).TrimEnd('\')) {
+if (-not $SameDir) {
     foreach ($file in $RuntimeFiles) {
         $destination = Join-Path $InstallDir $file
         New-Item -ItemType Directory -Path (Split-Path $destination -Parent) -Force | Out-Null
@@ -32,7 +33,7 @@ if ([IO.Path]::GetFullPath($SourceDir).TrimEnd('\') -ne [IO.Path]::GetFullPath($
     }
 }
 [IO.File]::WriteAllText((Join-Path $InstallDir 'python-path.txt'), $PythonExe, [Text.UTF8Encoding]::new($false))
-if ($SourceDir -ne $InstallDir) {
+if (-not $SameDir) {
     [IO.File]::WriteAllText((Join-Path $SourceDir 'python-path.txt'), $PythonExe, [Text.UTF8Encoding]::new($false))
 }
 
@@ -55,7 +56,7 @@ Windows Registry Editor Version 5.00
 "@
 $RegFile = Join-Path $InstallDir 'setup\setup.reg'
 [IO.File]::WriteAllText($RegFile, $regContent, [Text.Encoding]::Unicode)
-if ($SourceDir -ne $InstallDir) {
+if (-not $SameDir) {
     Copy-Item -LiteralPath $RegFile -Destination (Join-Path $SourceDir 'setup\setup.reg') -Force
 }
 & reg.exe import $RegFile | Out-Host
@@ -66,6 +67,9 @@ if ((Get-Item -LiteralPath "$Key\command").GetValue('') -ne $Command) {
 }
 if ((Get-Item -LiteralPath $Key).GetValue('Icon') -ne $Icon) {
     throw 'Registry icon verification failed.'
+}
+if ((Get-Item -LiteralPath $Key).GetValue('Position') -ne 'Top') {
+    throw 'Registry position verification failed.'
 }
 # Remove the entry earlier versions registered.
 $OldKey = 'HKCU:\Software\Classes\Directory\Background\shell\AliasesAlias'

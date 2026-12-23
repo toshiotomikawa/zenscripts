@@ -3,6 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $SourceDir = Split-Path $PSScriptRoot -Parent
 $InstallDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\Shuffles'
+$SameDir = [IO.Path]::GetFullPath($SourceDir).TrimEnd('\') -eq [IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
 $RuntimeFiles = @('shuffles.py', 'shuffles.bat', 'assets\shuffles.ico',
     'installer.ps1', 'uninstaller.ps1', 'setup\repair-paths.ps1', 'setup\setup.bat')
 foreach ($file in $RuntimeFiles) {
@@ -28,7 +29,7 @@ $WindowValidation = "import subprocess,sys;sys.exit(subprocess.call([sys.argv[1]
 & $PythonExe -c $WindowValidation $PythonWindowExe
 if ($LASTEXITCODE -ne 0) { throw 'The windowless Python interpreter failed validation.' }
 New-Item -ItemType Directory -Path (Join-Path $InstallDir 'assets'), (Join-Path $InstallDir 'setup') -Force | Out-Null
-if ([IO.Path]::GetFullPath($SourceDir).TrimEnd('\') -ne [IO.Path]::GetFullPath($InstallDir).TrimEnd('\')) {
+if (-not $SameDir) {
     foreach ($file in $RuntimeFiles) {
         Copy-Item -LiteralPath (Join-Path $SourceDir $file) -Destination (Join-Path $InstallDir $file) -Force
     }
@@ -37,7 +38,7 @@ if ([IO.Path]::GetFullPath($SourceDir).TrimEnd('\') -ne [IO.Path]::GetFullPath($
 # Pin the validated interpreter for batch/legacy callers too. Explorer can have
 # an older PATH than this installer process; quiet mode needs console stdout.
 [IO.File]::WriteAllText((Join-Path $InstallDir 'python-path.txt'), $PythonExe, [Text.UTF8Encoding]::new($false))
-if ($SourceDir -ne $InstallDir) {
+if (-not $SameDir) {
     [IO.File]::WriteAllText((Join-Path $SourceDir 'python-path.txt'), $PythonExe, [Text.UTF8Encoding]::new($false))
 }
 
@@ -64,7 +65,7 @@ WScript.Quit shell.Run(cmd, 0, True)
 '@
 $VbsPath = Join-Path $InstallDir 'hide_and_run.vbs'
 [IO.File]::WriteAllText($VbsPath, $vbsContent, [Text.UTF8Encoding]::new($false))
-if ($SourceDir -ne $InstallDir) {
+if (-not $SameDir) {
     [IO.File]::WriteAllText((Join-Path $SourceDir 'hide_and_run.vbs'), $vbsContent, [Text.UTF8Encoding]::new($false))
 }
 function Reg-Escape([string]$Value) { $Value.Replace('\', '\\').Replace('"', '\"') }
@@ -90,7 +91,7 @@ Windows Registry Editor Version 5.00
 
 $RegFile = Join-Path $InstallDir 'setup\setup.reg'
 [IO.File]::WriteAllText($RegFile, $regContent, [Text.Encoding]::Unicode)
-if ($SourceDir -ne $InstallDir) {
+if (-not $SameDir) {
     Copy-Item -LiteralPath $RegFile -Destination (Join-Path $SourceDir 'setup\setup.reg') -Force
 }
 & reg.exe import $RegFile | Out-Host
@@ -104,6 +105,9 @@ if ((Get-Item -LiteralPath $Key).GetValue('Icon') -ne $Icon) {
 }
 if ((Get-Item -LiteralPath $Key).GetValue('Position') -ne 'Top') {
     throw 'Registry position verification failed.'
+}
+if ((Get-Item -LiteralPath $Key).GetValue('SeparatorAfter') -ne '') {
+    throw 'Registry divider verification failed.'
 }
 Write-Host "Installed Shuffles runtime: $InstallDir"
 Write-Host 'Source-folder moves no longer require context-menu repair.'
