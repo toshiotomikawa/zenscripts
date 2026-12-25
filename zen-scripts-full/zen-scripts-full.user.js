@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.12.22
+// @version      1.13.0
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, Reddit, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHJ4PSI1IiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTYuMTUgNi4xNUM3LjY4IDQuNzQgOS43NyA0IDEyIDRDMTYuNDggNCAyMCA3LjU2IDIwIDEyQzIwIDE2LjQ4IDE2LjQzIDIwIDExLjkgMjBDNy40NSAyMCA0IDE2LjY1IDQgMTIuMThDNCAxMS4wOSA0LjE5IDEwLjA5IDQuNTUgOS4xNSIvPjxwYXRoIGQ9Ik0xMC43NSA5TDE0LjUgMTJMMTAuNzUgMTUiLz48L2c+PC9zdmc+
@@ -1949,7 +1949,7 @@
         'text-align text-indent text-shadow text-decoration-line text-decoration-color text-transform text-overflow ' +
         'white-space word-break overflow-wrap -webkit-line-clamp -webkit-box-orient -webkit-text-fill-color object-fit ' +
         'object-position transform transform-origin fill stroke stroke-width direction unicode-bidi aspect-ratio clip-path ' +
-        'mask-image mask-size mask-position mask-repeat filter mix-blend-mode isolation clip'
+        'mask-image mask-size mask-position mask-repeat filter mix-blend-mode isolation clip translate'
       ).split(' ');
 
       const ICONS = {
@@ -1978,20 +1978,22 @@
       const FEATURES = [SCREENSHOT, LINK, CONTENT];
       // Marks the button in a Trending story's header, which pictures the story instead of a post.
       const TRENDING_ATTR = 'data-x-screenshot-trending';
+      // Marks the button in a profile's header, which pictures that header.
+      const PROFILE_ATTR = 'data-x-screenshot-profile';
       const FLOW_ATTR = 'data-x-screenshot-flow';
       const MARGIN_ATTR = 'data-x-screenshot-margin';
       const TRENDING_PATH = /^\/i\/trending\/(\d+)/;
 
       GM_addStyle(
         FEATURES.map((f) => `
-          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):hover div[dir="ltr"],
-          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):focus-visible div[dir="ltr"],
-          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):hover svg,
-          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):focus-visible svg {
+          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):not([${PROFILE_ATTR}]):hover div[dir="ltr"],
+          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):not([${PROFILE_ATTR}]):focus-visible div[dir="ltr"],
+          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):not([${PROFILE_ATTR}]):hover svg,
+          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):not([${PROFILE_ATTR}]):focus-visible svg {
             color: rgb(29, 155, 240) !important;
           }
-          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):hover [${f.circleAttr}],
-          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):focus-visible [${f.circleAttr}] {
+          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):not([${PROFILE_ATTR}]):hover [${f.circleAttr}],
+          button[data-testid="${f.testid}"]:not([${TRENDING_ATTR}]):not([${PROFILE_ATTR}]):focus-visible [${f.circleAttr}] {
             background-color: rgba(29, 155, 240, 0.1) !important;
           }
           button[data-testid="${f.testid}"][data-state="done"] div[dir="ltr"],
@@ -2301,7 +2303,15 @@
         for (let node = img; node && node !== article.parentElement; node = node.parentElement) {
           const style = getComputedStyle(node);
           if (node !== img && style.overflowX === 'visible') continue;
-          boxes.push({ rect: node.getBoundingClientRect(), radius: parseFloat(style.borderTopLeftRadius) || 0 });
+          const rect = node.getBoundingClientRect();
+          const corner = style.borderTopLeftRadius;
+          const radius = corner.endsWith('%') ? (parseFloat(corner) / 100) * rect.width : parseFloat(corner) || 0;
+          // An ancestor clips at its padding edge, inside its border: a profile's picture sits in a ring.
+          const border = node === img ? 0 : parseFloat(style.borderTopWidth) || 0;
+          boxes.push({
+            rect: { left: rect.left + border, top: rect.top + border, width: rect.width - border * 2, height: rect.height - border * 2 },
+            radius: Math.max(0, radius - border),
+          });
         }
         return boxes;
       }
@@ -2620,6 +2630,53 @@
         return new Set(boxes.slice(summary + 1));
       }
 
+      // The header of a profile page: banner, avatar, name, bio and counts, in one column with the buttons, tabs and
+      // posts. Found by the profile's own links, so it works in every language.
+      function getProfile() {
+        const handle = location.pathname.split('/')[1];
+        if (!/^\w{1,15}$/.test(handle)) return null;
+        const main = document.querySelector('main');
+        const link = (page) => main?.querySelector(`a[href="/${handle}/${page}" i]`);
+        const avatar = link('photo');
+        const following = link('following');
+        if (!avatar || !following) return null;
+        // The row of counts ends the picture.
+        let counts = following;
+        while (counts !== main && !counts.querySelector('a[href$="followers" i]')) counts = counts.parentElement;
+        if (counts === main) return null;
+        let header = avatar;
+        while (!header.contains(counts)) header = header.parentElement;
+        // The banner sits before the header's box, and both are in the node the picture is taken of.
+        while (header.parentElement !== main && !header.previousElementSibling) header = header.parentElement;
+        // The button goes among the header's own: More on another account, Edit profile on the viewer's.
+        const anchor = header.querySelector(
+          'button[data-slot="xds-menu-trigger"], [data-testid="userActions"], [data-testid="editProfileButton"]'
+        );
+        let group = anchor;
+        while (group && !group.parentElement.contains(avatar)) group = group.parentElement;
+        return { handle: following.getAttribute('href').split('/')[1], node: header.parentElement, counts, anchor, group };
+      }
+
+      // The "Show translation" row over a bio in another language, before it is clicked.
+      const TRANSLATE_ROW_SELECTOR = 'div:has(> span:first-child > svg[data-icon="icon-logo-grok"]):has(> button:nth-child(2):last-child)';
+
+      // What the profile picture leaves out: the header's buttons, the "Get verified" pill, the "Show translation" row
+      // and everything after the counts ("Followed by", the buttons under it, the tabs and the posts).
+      function profileHidden({ node, counts, group }) {
+        const hidden = new Set([group, ...node.querySelectorAll(`a[href="/i/premium_sign_up"], ${TRANSLATE_ROW_SELECTOR}`)]);
+        for (let el = counts; el !== node; el = el.parentElement) {
+          for (let next = el.nextElementSibling; next; next = next.nextElementSibling) hidden.add(next);
+        }
+        return hidden;
+      }
+
+      // The picture ends under the counts, with the same space below them as beside them.
+      function profileEnd({ node, counts }) {
+        const row = counts.getBoundingClientRect();
+        const box = node.getBoundingClientRect();
+        return row.bottom - box.top + (row.left - box.left);
+      }
+
       // The renderer reads the default styles of an about:blank iframe, which Firefox still has in quirks
       // mode, so a real margin of 0 on a heading or a paragraph looks like the default there and is not
       // copied: the picture then gives it a margin and pushes the text down. These tags carry their margins
@@ -2634,10 +2691,11 @@
       }
 
       // One box of the page drawn without what is hidden in it, cut where `end` says: a post, or a box of
-      // a Trending story. With `flow`, its text boxes grow when the render wraps a line more than the screen.
-      async function drawPart({ node: article, hidden: findHidden, end: findEnd, flow }, background, scale, picture, report) {
+      // a Trending story, or a profile's header. With `flow`, its text boxes grow when the render wraps a line more
+      // than the screen. With `cut`, the box goes on below `end` with what the picture leaves out.
+      async function drawPart({ node: article, hidden: findHidden, end: findEnd, flow, cut }, background, scale, picture, report) {
         const hidden = findHidden();
-        const headOnly = article.tagName === 'ARTICLE' && getArticleHead(article);
+        const headOnly = cut || (article.tagName === 'ARTICLE' && getArticleHead(article));
         const restoreVideos = await standInForVideos(article, headOnly && hidden);
         let restoreHidden = () => {};
         let restoreText = () => {};
@@ -2648,7 +2706,10 @@
           // Hidden on the page itself during the capture, so what stays closes up around them.
           restoreHidden = hideNodes(
             [...hidden].filter(
-              (n) => n.matches(BAR_GROK_SELECTOR) || n.querySelector(':scope > button svg[data-icon="icon-settings"]')
+              (n) =>
+                n.matches(BAR_GROK_SELECTOR) ||
+                (cut && n.matches(TRANSLATE_ROW_SELECTOR)) ||
+                n.querySelector(':scope > button svg[data-icon="icon-settings"]')
             )
           );
           restoreText = keepTextWhole(article, hidden);
@@ -2770,6 +2831,13 @@
           y += canvas.height;
         }
 
+        const toPng = (canvas) =>
+          new Promise((resolve, reject) => {
+            canvas.toBlob((png) => (png ? resolve(png) : reject(new Error('PNG encoding failed'))), 'image/png');
+          });
+        // A profile's header keeps its own frame: the banner reaches the edges.
+        if (parts[0].flush) return toPng(shot);
+
         const rgb = background.match(/\d+/g).map(Number);
         const bounds = visibleBounds(shot, rgb);
         if (!bounds) throw new Error('Nothing to capture');
@@ -2781,9 +2849,7 @@
         ctx.fillStyle = background;
         ctx.fillRect(0, 0, out.width, out.height);
         ctx.drawImage(shot, bounds.left, bounds.top, bounds.width, bounds.height, pad, pad, bounds.width, bounds.height);
-        return new Promise((resolve, reject) => {
-          out.toBlob((png) => (png ? resolve(png) : reject(new Error('PNG encoding failed'))), 'image/png');
-        });
+        return toPng(out);
       }
 
       // The post's text as typed: emoji come back from their images, short links in full.
@@ -2926,8 +2992,17 @@
         return article;
       }
 
-      // The file name and the boxes of the button's picture: the Trending story's, or the button's post.
+      // The file name and the boxes of the button's picture: a profile header's, the Trending story's, or the button's post.
       function shotOf(btn) {
+        if (btn.hasAttribute(PROFILE_ATTR)) {
+          const found = getProfile();
+          return found && {
+            name: `${found.handle}_profile.png`,
+            parts: [
+              { node: found.node, hidden: () => profileHidden(found), end: () => profileEnd(found), cut: true, flush: true },
+            ],
+          };
+        }
         if (btn.hasAttribute(TRENDING_ATTR)) {
           const found = getTrendingStory();
           return found && {
@@ -3101,13 +3176,12 @@
         });
       }
 
-      // A copy of the header's More button, so size, spacing, colour and hover match X's icons beside it.
-      function buildTrendingButton(row) {
-        const btn = row.querySelector('button svg use[href="#icon-more-dots-hor"]').closest('button').cloneNode(true);
-        for (const attr of Array.from(btn.attributes)) {
-          if (attr.name !== 'class' && attr.name !== 'style') btn.removeAttribute(attr.name);
+      // A button in one of X's headers, made this script's own.
+      function headerButton(btn, attr) {
+        for (const a of Array.from(btn.attributes)) {
+          if (a.name !== 'class' && a.name !== 'style') btn.removeAttribute(a.name);
         }
-        btn.setAttribute(TRENDING_ATTR, '1');
+        btn.setAttribute(attr, '1');
         btn.setAttribute('type', 'button');
         btn.setAttribute('data-testid', SCREENSHOT.testid);
         btn.setAttribute('aria-label', SCREENSHOT.label);
@@ -3119,6 +3193,27 @@
           takeScreenshot(btn);
         });
         return btn;
+      }
+
+      // A copy of the header's More button, so size, spacing, colour and hover match X's icons beside it.
+      function buildTrendingButton(row) {
+        const more = row.querySelector('button svg use[href="#icon-more-dots-hor"]').closest('button');
+        return headerButton(more.cloneNode(true), TRENDING_ATTR);
+      }
+
+      // A copy of More. The viewer's own profile has only Edit profile, a wide link, so its look goes into a round
+      // button like More.
+      function buildProfileButton(anchor) {
+        if (anchor.tagName === 'BUTTON') return headerButton(anchor.cloneNode(true), PROFILE_ATTR);
+        const btn = document.createElement('button');
+        btn.className = anchor.className.replace('px-4', 'w-9 min-w-9 px-0');
+        btn.style.cssText = anchor.style.cssText;
+        btn.style.borderRadius = '9999px';
+        const icon = document.createElementNS(SVG_NS, 'svg');
+        icon.setAttribute('width', '18');
+        icon.setAttribute('height', '18');
+        btn.appendChild(icon);
+        return headerButton(btn, PROFILE_ATTR);
       }
 
       // Keeps one button in each icon row of a Trending story's header (X has a narrow and a wide one, found by
@@ -3136,6 +3231,17 @@
         }
       }
 
+      // Keeps one button first among a profile header's buttons, and takes it away anywhere else.
+      function syncProfile() {
+        const found = getProfile();
+        for (const btn of document.querySelectorAll(`[${PROFILE_ATTR}]`)) {
+          if (btn.parentElement !== found?.group) btn.remove();
+        }
+        if (found?.group && !found.group.querySelector(`:scope > [${PROFILE_ATTR}]`)) {
+          found.group.prepend(buildProfileButton(found.anchor));
+        }
+      }
+
       const pending = new Set();
       let scheduled = false;
 
@@ -3144,6 +3250,7 @@
         for (const article of pending) processArticle(article);
         pending.clear();
         syncTrending();
+        syncProfile();
       }
 
       function queueArticle(article) {

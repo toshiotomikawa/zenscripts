@@ -30,7 +30,7 @@ Install [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https:/
 | [x-hide-not-verified-banner](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-not-verified-banner/x-hide-not-verified-banner.user.js) | Hides the `not verified yet` banner on profiles |
 | [x-hide-subscribe-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-subscribe-button/x-hide-subscribe-button.user.js) | Hides the Premium card in the sidebar |
 | [x-hide-whats-happening](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-hide-whats-happening/x-hide-whats-happening.user.js) | Hides the trending box in the sidebar |
-| [x-screenshot-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-screenshot-button/x-screenshot-button.user.js) | Saves a clean, evenly padded picture of a post, or of a Trending story's headline and summary, to Downloads and copies it, from its header |
+| [x-screenshot-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/x-screenshot-button/x-screenshot-button.user.js) | Saves a clean picture of a post, of a Trending story's headline and summary, or of a profile's header, to Downloads and copies it, from its header |
 | [youtube-no-translate-button](https://raw.githubusercontent.com/toshiotomikawa/zenscripts/main/youtube-no-translate-button/youtube-no-translate-button.user.js) | Removes the translate button from comments |
 
 ## Firefox
