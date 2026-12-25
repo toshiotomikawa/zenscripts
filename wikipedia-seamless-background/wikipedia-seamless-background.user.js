@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         wikipedia-seamless-background
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.0.1
+// @version      1.0.2
 // @description  Gives Wikipedia and other Wikimedia projects one background colour, removing the grey margins around articles, in light and night modes.
 // @author       toshiotomikawa
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHJ4PSI1IiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTYuMTUgNi4xNUM3LjY4IDQuNzQgOS43NyA0IDEyIDRDMTYuNDggNCAyMCA3LjU2IDIwIDEyQzIwIDE2LjQ4IDE2LjQzIDIwIDExLjkgMjBDNy40NSAyMCA0IDE2LjY1IDQgMTIuMThDNCAxMS4wOSA0LjE5IDEwLjA5IDQuNTUgOS4xNSIvPjxwYXRoIGQ9Ik0xMC43NSA5TDE0LjUgMTJMMTAuNzUgMTUiLz48L2c+PC9zdmc+
@@ -83,8 +83,8 @@
     #footer-icons a,
     .vector-pinnable-header-toggle-button:hover,
     .vector-pinnable-header,
-    .cdx-button:enabled,
-    .cdx-button.cdx-button--fake-button--enabled,
+    .cdx-button:enabled:not(.cdx-button--weight-primary),
+    .cdx-button.cdx-button--fake-button--enabled:not(.cdx-button--weight-primary),
     .cdx-text-input__input:enabled:read-only {
       background-color: ${bg} !important;
     }
