@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.13.0
+// @version      1.13.1
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, Reddit, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHJ4PSI1IiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTYuMTUgNi4xNUM3LjY4IDQuNzQgOS43NyA0IDEyIDRDMTYuNDggNCAyMCA3LjU2IDIwIDEyQzIwIDE2LjQ4IDE2LjQzIDIwIDExLjkgMjBDNy40NSAyMCA0IDE2LjY1IDQgMTIuMThDNCAxMS4wOSA0LjE5IDEwLjA5IDQuNTUgOS4xNSIvPjxwYXRoIGQ9Ik0xMC43NSA5TDE0LjUgMTJMMTAuNzUgMTUiLz48L2c+PC9zdmc+
@@ -1949,7 +1949,7 @@
         'text-align text-indent text-shadow text-decoration-line text-decoration-color text-transform text-overflow ' +
         'white-space word-break overflow-wrap -webkit-line-clamp -webkit-box-orient -webkit-text-fill-color object-fit ' +
         'object-position transform transform-origin fill stroke stroke-width direction unicode-bidi aspect-ratio clip-path ' +
-        'mask-image mask-size mask-position mask-repeat filter mix-blend-mode isolation clip translate'
+        'mask-image mask-size mask-position mask-repeat filter mix-blend-mode isolation clip translate scale rotate'
       ).split(' ');
 
       const ICONS = {
@@ -2307,10 +2307,12 @@
           const corner = style.borderTopLeftRadius;
           const radius = corner.endsWith('%') ? (parseFloat(corner) / 100) * rect.width : parseFloat(corner) || 0;
           // An ancestor clips at its padding edge, inside its border: a profile's picture sits in a ring.
-          const border = node === img ? 0 : parseFloat(style.borderTopWidth) || 0;
+          const [top, right, bottom, left] = ['Top', 'Right', 'Bottom', 'Left'].map((side) =>
+            node === img ? 0 : parseFloat(style[`border${side}Width`]) || 0
+          );
           boxes.push({
-            rect: { left: rect.left + border, top: rect.top + border, width: rect.width - border * 2, height: rect.height - border * 2 },
-            radius: Math.max(0, radius - border),
+            rect: { left: rect.left + left, top: rect.top + top, width: rect.width - left - right, height: rect.height - top - bottom },
+            radius: Math.max(0, radius - top),
           });
         }
         return boxes;
@@ -2657,13 +2659,18 @@
         return { handle: following.getAttribute('href').split('/')[1], node: header.parentElement, counts, anchor, group };
       }
 
-      // The "Show translation" row over a bio in another language, before it is clicked.
-      const TRANSLATE_ROW_SELECTOR = 'div:has(> span:first-child > svg[data-icon="icon-logo-grok"]):has(> button:nth-child(2):last-child)';
+      // What a profile picture leaves out from among what it keeps, closing its room: the "Get verified" pill (as
+      // x-hide-get-verified-button finds it) and the "Show translation" row over a bio in another language.
+      const PROFILE_CLOSE_SELECTOR =
+        'a[href^="/i/premium_sign_up"], a[href^="/i/verified-choose"], ' +
+        'div:has(> span:first-child > svg[data-icon="icon-logo-grok"]):has(> button:nth-child(2):last-child)';
 
-      // What the profile picture leaves out: the header's buttons, the "Get verified" pill, the "Show translation" row
-      // and everything after the counts ("Followed by", the buttons under it, the tabs and the posts).
+      // What the profile picture leaves out: the header's buttons, the above, and everything after the counts
+      // ("Followed by", the buttons under it, the tabs and the posts).
       function profileHidden({ node, counts, group }) {
-        const hidden = new Set([group, ...node.querySelectorAll(`a[href="/i/premium_sign_up"], ${TRANSLATE_ROW_SELECTOR}`)]);
+        const hidden = new Set(node.querySelectorAll(PROFILE_CLOSE_SELECTOR));
+        // X may have redrawn the header without its buttons since ours was added.
+        if (group) hidden.add(group);
         for (let el = counts; el !== node; el = el.parentElement) {
           for (let next = el.nextElementSibling; next; next = next.nextElementSibling) hidden.add(next);
         }
@@ -2708,7 +2715,7 @@
             [...hidden].filter(
               (n) =>
                 n.matches(BAR_GROK_SELECTOR) ||
-                (cut && n.matches(TRANSLATE_ROW_SELECTOR)) ||
+                (cut && n.matches(PROFILE_CLOSE_SELECTOR)) ||
                 n.querySelector(':scope > button svg[data-icon="icon-settings"]')
             )
           );
