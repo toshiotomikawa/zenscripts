@@ -14,6 +14,7 @@ const X_HIDE = [
   'x-hide-floating-chat-button',
   'x-hide-floating-grok-button',
   'x-hide-get-verified-button',
+  'x-hide-grok-ad',
   'x-hide-grok-button',
   'x-hide-not-verified-banner',
   'x-hide-subscribe-button',

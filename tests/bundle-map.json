@@ -24,6 +24,7 @@
     "x-hide-floating-chat-button": "css",
     "x-hide-floating-grok-button": "css",
     "x-hide-get-verified-button": "css",
+    "x-hide-grok-ad": "css",
     "x-hide-grok-button": "css",
     "x-hide-not-verified-banner": "css",
     "x-hide-subscribe-button": "css",
