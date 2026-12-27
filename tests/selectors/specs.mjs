@@ -44,6 +44,15 @@ export const specs = [
       .filter((b) => b.parentElement.textContent.trim() === 'sample_user').length,
   },
   {
+    script: 'nexus-download-posts-button',
+    fixture: 'nexus-posts.html',
+    url: 'https://www.nexusmods.com/examplegame/mods/42?tab=posts',
+    hook: '#comment-count',
+    expect: 1,
+    bundle: true,
+    found: (doc) => doc.querySelectorAll('button[data-zen-nexus-posts]').length,
+  },
+  {
     script: 'youtube-no-translate-button',
     fixture: 'youtube-comments.html',
     url: 'https://www.youtube.com/watch?v=00000000000',

@@ -1,0 +1,170 @@
+// Behaviour of nexus-download-posts-button, on the standalone and the bundle: a made-up mod page
+// whose comment pages are served by a fake XMLHttpRequest.   node --test tests/nexus-posts.test.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { JSDOM, VirtualConsole } from 'jsdom';
+
+const here = import.meta.dirname;
+const read = (file) => fs.readFileSync(path.join(here, file), 'utf8');
+const PAGE = read('fixtures/nexus-posts.html');
+const SCRIPTS = {
+  standalone: read('../nexus-download-posts-button/nexus-download-posts-button.user.js'),
+  bundle: read('../zen-scripts-full/zen-scripts-full.user.js'),
+};
+
+const comment = (id, text, { replies = [], classes = '', locked } = {}) => `
+  <li class="comment ${classes}" id="comment-${id}">
+    <div class="comment-head"><span class="comment-name"><a>user${id}</a></span></div>
+    <div class="comment-content">
+      ${locked ? `<div class="locked" style="${locked === 'yes' ? '' : 'display:none;'}">Locked</div>` : ''}
+      <time data-date="1700000000">x</time>
+      <div class="comment-content-text">${text}</div>
+    </div>
+    ${replies.length ? `<ol class="comment-kids">${replies.join('')}</ol>` : ''}
+  </li>`;
+
+const listing = (page, total, shown, comments) => `
+  <div id="comment-container">
+    <h2 id="comment-count" data-comment-count="${shown}">${shown} comments</h2>
+    ${total > 1 ? `<div class="pagination"><ul>${Array.from({ length: total }, (_, i) => i + 1).map((n) => n === page
+      ? `<li><a class="page-selected">${n}</a></li>`
+      : `<li><a onclick="return window.RH_CommentContainer.Send('page', '${n}');">${n}</a></li>`).join('')}</ul></div>` : ''}
+    <ol>${comments.join('')}</ol>
+  </div>`;
+
+const sticky = comment(1, 'Pinned note', { classes: 'comment-sticky', locked: 'yes' });
+const RICH = [
+  '  Line one<br><br># not a heading<br>&gt; not a reply',
+  '<pre><code>a = 1<br>  b = `2`</code></pre>',
+  '<figure class="quote"><svg></svg><blockquote>quoted<br>words</blockquote></figure>',
+  '<div class="bbc_spoiler">Spoiler: <div class="bbc_spoiler_show">Show</div><div class="bbc_spoiler_content">hidden part</div></div>',
+  '<a href="/examplegame/mods/7">the patch</a> <a href="https://example.com/x">https://example.com/x</a>',
+  '<div class="img-wrapper"><img src="https://example.com/shot.png"></div> <img class="emoticon" src="/assets/images/emoticons/dark/happy.gif">',
+  '<ul class="content_list content_list_ordered"><li>first</li><li>second</li></ul>',
+].join('<br>');
+
+// Three pages, the sticky on each; comment 3 repeats on page 2 after shifting down.
+const PAGES = {
+  1: [sticky, comment(2, RICH, { replies: [comment(21, 'reply', { replies: [comment(211, 'deeper', { locked: 'no' })] })] }), comment(3, 'three')],
+  2: [sticky, comment(3, 'three'), comment(4, 'four')],
+  3: [sticky, comment(5, 'five')],
+};
+// Seven comments, one of them pinned, which Nexus leaves out of its count.
+const ALL = 6;
+
+async function run(src, { shown = ALL, serve, stopAt } = {}) {
+  const errors = [];
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.on('error', (...a) => errors.push(a.join(' ')));
+  const dom = new JSDOM(PAGE, { url: 'https://www.nexusmods.com/examplegame/mods/42?tab=posts', runScripts: 'outside-only', virtualConsole });
+  const { window } = dom;
+  const requests = [];
+  const delays = [];
+  const saved = [];
+  const realTimeout = window.setTimeout.bind(window);
+  window.setTimeout = (fn, ms) => { delays.push(ms); return realTimeout(fn, ms / 1000); };
+  window.GM_addStyle = () => {};
+  window.URL.createObjectURL = (blob) => { saved.push({ blob }); return 'blob:test'; };
+  window.URL.revokeObjectURL = () => {};
+  window.HTMLAnchorElement.prototype.click = function () { saved.at(-1).name = this.download; };
+  window.XMLHttpRequest = class {
+    headers = {};
+    open(method, url) { this.method = method; this.url = url; }
+    setRequestHeader(k, v) { this.headers[k] = v; }
+    abort() { this.aborted = true; this.onabort(); }
+    send() {
+      const page = Number(this.url.match(/,page:(\d+)$/)[1]);
+      const times = requests.filter((r) => r.page === page).length;
+      requests.push({ page, method: this.method, url: this.url, headers: this.headers });
+      const reply = serve?.(page, times) || { status: 200, body: listing(page, 3, shown, PAGES[page]) };
+      if (page === stopAt) return void realTimeout(() => window.document.querySelector('[data-zen-nexus-posts]').click(), 1);
+      realTimeout(() => { if (this.aborted) return; this.status = reply.status; this.responseText = reply.body; this.onload(); }, 1);
+    }
+  };
+  try {
+    window.eval(src);
+    await new Promise((r) => realTimeout(r, 30));
+    const button = window.document.querySelector('[data-zen-nexus-posts]');
+    assert.ok(button, 'no button');
+    assert.equal(button.getAttribute('aria-label'), 'Save all posts as Markdown');
+    button.click();
+    for (let i = 0; i < 300 && !saved.length; i++) await new Promise((r) => realTimeout(r, 5));
+    assert.equal(saved.length, 1, 'no file saved: ' + errors.join('; '));
+    const text = await new Promise((resolve) => {
+      const reader = new window.FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.readAsText(saved[0].blob);
+    });
+    return { text, name: saved[0].name, requests, delays };
+  } finally {
+    window.close();
+  }
+}
+
+const ids = (text) => [...text.matchAll(/^(?:> )*### .* #(\d+)$/gm)].map((m) => m[1]);
+
+for (const [which, src] of Object.entries(SCRIPTS)) {
+  test(`${which}: every comment once, replies nested, text kept`, async () => {
+    const { text, name, requests, delays } = await run(src);
+    assert.match(name, /^nexus-examplegame-42-posts-\d{4}-\d\d-\d\d\.md$/);
+    assert.deepEqual(ids(text), ['1', '2', '21', '211', '3', '4', '5']);
+    assert.match(text, /^- Status: complete$/m);
+    assert.match(text, /^- Version: 1\.2\.3$/m);
+    assert.match(text, /^- Comments Nexus counts: 6\n- Comments saved: 7 \(1 pinned, which Nexus does not count\)\n- Pages read: 3 of 3$/m);
+    assert.match(text, /^### user1 · 2023-11-14 22:13 UTC · sticky · locked · #1$/m);
+    assert.match(text, /^> ### user21 /m);
+    assert.match(text, /^> > ### user211 · 2023-11-14 22:13 UTC · #211$/m);
+    for (const part of ['Line one\n\n\\# not a heading\n\\> not a reply', '```\na = 1\n  b = `2`\n```', '> quoted\n> words', 'hidden part',
+      '[the patch](https://www.nexusmods.com/examplegame/mods/7) https://example.com/x', '![](https://example.com/shot.png)', ':happy:', '1. first', '2. second']) {
+      assert.ok(text.includes(part), 'missing: ' + part + '\n' + text);
+    }
+    assert.ok(!text.includes('Show'));
+    assert.deepEqual(requests.map((r) => r.page), [1, 2, 3]);
+    assert.equal(requests[0].url, '/Core/Libs/Common/Widgets/CommentContainer?RH_CommentContainer=game_id:1,object_id:42,object_type:1,thread_id:777,tabbed:1,skip_opening_post:0,page_size:10,page:1');
+    assert.ok(requests.every((r) => r.method === 'GET' && r.headers['X-Requested-With'] === 'XMLHttpRequest'));
+    assert.equal(delays.filter((ms) => ms === 1000).length, 3, 'a second after every request');
+  });
+
+  test(`${which}: a comment that jumped to page 1 is found`, async () => {
+    const { text, requests } = await run(src, {
+      shown: ALL + 1,
+      serve: (page, times) => page === 1 && times ? { status: 200, body: listing(1, 3, ALL + 1, [sticky, comment(6, 'bumped')]) } : null,
+    });
+    assert.ok(ids(text).includes('6'));
+    assert.match(text, /^- Status: complete$/m);
+    assert.deepEqual(requests.map((r) => r.page), [1, 2, 3, 1]);
+  });
+
+  test(`${which}: one refusal is retried`, async () => {
+    const { text, delays } = await run(src, { serve: (page, times) => page === 2 && !times ? { status: 429, body: '' } : null });
+    assert.match(text, /^- Status: complete$/m);
+    assert.ok(delays.includes(5000));
+  });
+
+  for (const [what, reply, why] of [
+    ['HTTP 403', { status: 403, body: '' }, 'HTTP 403'],
+    ['a challenge page', { status: 200, body: '<title>Just a moment...</title>' }, 'no comment list in the reply'],
+  ]) {
+    test(`${which}: gives up on ${what} and says what is missing`, async () => {
+      const { text, requests, delays } = await run(src, { serve: (page) => (page === 2 ? reply : null) });
+      assert.ok(text.includes(`- Status: INCOMPLETE, pages not read: 2-3 (gave up at page 2: ${why}); 2 fewer comments than Nexus counts`), text);
+      assert.match(text, /^- Pages read: 1 of 3$/m);
+      assert.equal(requests.filter((r) => r.page === 2).length, 3);
+      assert.ok(delays.includes(5000) && delays.includes(20000));
+    });
+  }
+
+  test(`${which}: a second click stops and saves what it has`, async () => {
+    const { text, requests } = await run(src, { stopAt: 2 });
+    assert.ok(text.includes('- Status: INCOMPLETE, pages not read: 2-3 (stopped by the button); 2 fewer'), text);
+    assert.deepEqual(ids(text), ['1', '2', '21', '211', '3']);
+    assert.deepEqual(requests.map((r) => r.page), [1, 2]);
+  });
+
+  test(`${which}: a count that is not reached never reads as complete`, async () => {
+    const { text } = await run(src, { shown: 8 });
+    assert.ok(text.includes('- Status: INCOMPLETE, 2 fewer comments than Nexus counts'), text);
+  });
+}

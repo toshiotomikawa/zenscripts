@@ -5,6 +5,7 @@ node tests/run.mjs                 # Stage 1, plus Stage 2 when jsdom is install
 npm ci --prefix tests              # once, for Stage 2
 node tests/run.mjs --dom           # Stage 2 required
 node tests/mutate.mjs              # proves each check can fail
+node --test tests/nexus-posts.test.mjs  # what nexus-download-posts-button saves (needs jsdom)
 ```
 
 Use Node 22 or later. Stage 1 needs only Node. For every `<name>/<name>.user.js` and for the bundle it checks:
