@@ -14,9 +14,9 @@ const SCRIPTS = {
   bundle: read('../zen-scripts-full/zen-scripts-full.user.js'),
 };
 
-const comment = (id, text, { replies = [], classes = '', locked } = {}) => `
+const comment = (id, text, { replies = [], classes = '', locked, author = 'user' + id } = {}) => `
   <li class="comment ${classes}" id="comment-${id}">
-    <div class="comment-head"><span class="comment-name"><a>user${id}</a></span></div>
+    <div class="comment-head"><span class="comment-name"><a>${author}</a></span></div>
     <div class="comment-content">
       ${locked ? `<div class="locked" style="${locked === 'yes' ? '' : 'display:none;'}">Locked</div>` : ''}
       <time data-date="1700000000">x</time>
@@ -166,5 +166,31 @@ for (const [which, src] of Object.entries(SCRIPTS)) {
   test(`${which}: a count that is not reached never reads as complete`, async () => {
     const { text } = await run(src, { shown: 8 });
     assert.ok(text.includes('- Status: INCOMPLETE, 2 fewer comments than Nexus counts'), text);
+  });
+
+  for (const shown of ['', 'many']) {
+    test(`${which}: a count of "${shown}" never reads as complete`, async () => {
+      const { text } = await run(src, { shown });
+      assert.match(text, /^- Status: INCOMPLETE, Nexus showed no comment count$/m);
+      assert.match(text, /^- Comments Nexus counts: not shown$/m);
+    });
+  }
+
+  test(`${which}: the mod author's pinned posts carry the mark`, async () => {
+    const pinned = (id, author) => comment(id, 'pin', { classes: 'comment-sticky', author });
+    const posts = [pinned(1, 'Uploader'), pinned(2, 'Helper'), pinned(3, 'Someone'),
+      comment(4, 'hi', { replies: [comment(41, 'yes', { classes: 'comment-author', author: 'Helper' })] })];
+    const { text } = await run(src, { shown: 2, serve: () => ({ status: 200, body: listing(1, 1, 2, posts) }) });
+    assert.match(text, /^### Uploader · .* · mod author · sticky · #1$/m);
+    assert.match(text, /^### Helper · .* · mod author · sticky · #2$/m);
+    assert.match(text, /^### Someone · [^·]* · sticky · #3$/m);
+    assert.match(text, /^### user4 · [^·]* · #4$/m);
+  });
+
+  test(`${which}: a first line cannot pass for a heading, nor a name split one`, async () => {
+    const posts = [comment(1, '   # not a heading', { author: 'two\n   lines' })];
+    const { text } = await run(src, { shown: 1, serve: () => ({ status: 200, body: listing(1, 1, 1, posts) }) });
+    assert.match(text, /^\\# not a heading$/m);
+    assert.match(text, /^### two lines · .* · #1$/m);
   });
 }

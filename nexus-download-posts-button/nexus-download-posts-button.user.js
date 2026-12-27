@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nexus-download-posts-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.0.0
+// @version      1.0.1
 // @description  Adds a button to a Nexus Mods page's Posts tab that saves every comment as one Markdown file.
 // @author       toshiotomikawa
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHJ4PSI1IiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTYuMTUgNi4xNUM3LjY4IDQuNzQgOS43NyA0IDEyIDRDMTYuNDggNCAyMCA3LjU2IDIwIDEyQzIwIDE2LjQ4IDE2LjQzIDIwIDExLjkgMjBDNy40NSAyMCA0IDE2LjY1IDQgMTIuMThDNCAxMS4wOSA0LjE5IDEwLjA5IDQuNTUgOS4xNSIvPjxwYXRoIGQ9Ik0xMC43NSA5TDE0LjUgMTJMMTAuNzUgMTUiLz48L2c+PC9zdmc+
@@ -50,6 +50,7 @@
       mod: mod[2],
       name: text('#pagetitle h1') || document.title,
       version: text('li.stat-version .stat'),
+      uploader: text('#fileinfo .sideitem a[href*="/users/"]'),
       query: ids.concat([['tabbed', 1], ['skip_opening_post', 0], ['page_size', PAGE_SIZE]])
         .map(([key, value]) => key + ':' + value).join(','),
     };
@@ -122,9 +123,9 @@
     function finish(s) {
       return s
         .replace(/ *\n */g, '\n')
-        .replace(/^(#|>|```|~~~)/gm, '\\$1')
         .replace(/\n{3,}/g, '\n\n')
         .trim()
+        .replace(/^(#|>|```|~~~)/gm, '\\$1')
         .replace(/\u0000(\d+)\u0000/g, (_, i) => kept[i]);
     }
 
@@ -156,7 +157,7 @@
       comments.set(id, {
         id,
         parent: parent ? parent.id.slice(8) : null,
-        author: (own('.comment-head .comment-name')?.textContent || 'unknown').trim(),
+        author: (own('.comment-head .comment-name')?.textContent || 'unknown').replace(/\s+/g, ' ').trim(),
         date: time ? new Date(time.dataset.date * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'no date',
         marks: [
           li.classList.contains('comment-author') && 'mod author',
@@ -223,7 +224,7 @@
 
   function take(run, doc) {
     const count = doc.querySelector('#comment-count[data-comment-count]');
-    if (count) run.shown = Number(count.dataset.commentCount);
+    if (count) run.shown = /^\d+$/.test(count.dataset.commentCount) ? Number(count.dataset.commentCount) : null;
     // The pager links the last page, and the page it is on has its number as text.
     run.total = Math.max(1, ...[...doc.querySelectorAll('.pagination a')].map((link) =>
       Number((link.getAttribute('onclick') || '').match(/'page',\s*'(\d+)'/)?.[1] || link.textContent) || 0));
@@ -315,6 +316,15 @@
       if (!replies.has(key)) replies.set(key, []);
       replies.get(key).push(comment);
     }
+    // A pinned post carries no author mark, so the uploader's name and names marked elsewhere stand in.
+    const authors = new Set([info.uploader, ...[...run.comments.values()]
+      .filter((c) => c.marks.includes('mod author')).map((c) => c.author)].filter(Boolean));
+    for (const comment of run.comments.values()) {
+      if (comment.marks.includes('sticky') && !comment.marks.includes('mod author') && authors.has(comment.author)) {
+        comment.marks.unshift('mod author');
+      }
+    }
+
     const add = (comment, depth) => {
       const quote = '> '.repeat(depth);
       const head = '### ' + [comment.author, comment.date, ...comment.marks, '#' + comment.id].join(' · ');
