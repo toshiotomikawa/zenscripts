@@ -77,9 +77,10 @@ async function run(src, { shown = ALL, serve, stopAt } = {}) {
     send() {
       const page = Number(this.url.match(/,page:(\d+)$/)[1]);
       const times = requests.filter((r) => r.page === page).length;
-      requests.push({ page, method: this.method, url: this.url, headers: this.headers });
+      const says = window.document.querySelector('[data-zen-nexus-posts]').getAttribute('aria-label');
+      requests.push({ page, method: this.method, url: this.url, headers: this.headers, says });
       const reply = serve?.(page, times) || { status: 200, body: listing(page, 3, shown, PAGES[page]) };
-      if (page === stopAt) return void realTimeout(() => window.document.querySelector('[data-zen-nexus-posts]').click(), 1);
+      if (page === stopAt?.[0] && times === stopAt[1]) return void realTimeout(() => window.document.querySelector('[data-zen-nexus-posts]').click(), 1);
       realTimeout(() => { if (this.aborted) return; this.status = reply.status; this.responseText = reply.body; this.onload(); }, 1);
     }
   };
@@ -97,7 +98,9 @@ async function run(src, { shown = ALL, serve, stopAt } = {}) {
       reader.onload = () => resolve(reader.result);
       reader.readAsText(saved[0].blob);
     });
-    return { text, name: saved[0].name, requests, delays };
+    await new Promise((r) => realTimeout(r, 30));
+    const says = window.document.querySelector('[data-zen-nexus-posts]').getAttribute('aria-label');
+    return { text, says, name: saved[0].name, requests, delays };
   } finally {
     window.close();
   }
@@ -134,7 +137,19 @@ for (const [which, src] of Object.entries(SCRIPTS)) {
     });
     assert.ok(ids(text).includes('6'));
     assert.match(text, /^- Status: complete$/m);
-    assert.deepEqual(requests.map((r) => r.page), [1, 2, 3, 1]);
+    assert.deepEqual(requests.map((r) => r.page), [1, 2, 3, 1, 2, 3]);
+  });
+
+  test(`${which}: a comment that jumped to page 1 during the second read is found`, async () => {
+    const { text, says, requests } = await run(src, {
+      shown: ALL + 1,
+      serve: (page, times) => page === 1 && times === 2 ? { status: 200, body: listing(1, 3, ALL + 1, [sticky, comment(6, 'bumped')]) } : null,
+    });
+    assert.ok(ids(text).includes('6'));
+    assert.match(text, /^- Status: complete$/m);
+    assert.doesNotMatch(text, /counter says/);
+    assert.equal(says, 'Saved 8 of 8');
+    assert.deepEqual(requests.map((r) => r.page), [1, 2, 3, 1, 2, 3, 1]);
   });
 
   test(`${which}: one refusal is retried`, async () => {
@@ -157,15 +172,53 @@ for (const [which, src] of Object.entries(SCRIPTS)) {
   }
 
   test(`${which}: a second click stops and saves what it has`, async () => {
-    const { text, requests } = await run(src, { stopAt: 2 });
+    const { text, requests } = await run(src, { stopAt: [2, 0] });
     assert.ok(text.includes('- Status: INCOMPLETE, pages not read: 2-3 (stopped by the button); 2 fewer'), text);
     assert.deepEqual(ids(text), ['1', '2', '21', '211', '3']);
     assert.deepEqual(requests.map((r) => r.page), [1, 2]);
   });
 
-  test(`${which}: a count that is not reached never reads as complete`, async () => {
-    const { text } = await run(src, { shown: 8 });
-    assert.ok(text.includes('- Status: INCOMPLETE, 2 fewer comments than Nexus counts'), text);
+  test(`${which}: a counter higher than every page shows is complete after a second read`, async () => {
+    const { text, says, requests } = await run(src, { shown: ALL + 2 });
+    assert.match(text, /^- Status: complete$/m);
+    assert.match(text, /^- Comments saved: 7 \(1 pinned, which Nexus does not count\)\n- Nexus's counter says 2 more, on none of its pages\n- Pages read: 3 of 3$/m);
+    assert.equal(says, 'Saved 7, all Nexus shows');
+    assert.deepEqual(requests.map((r) => r.page), [1, 2, 3, 1, 2, 3, 1]);
+    assert.deepEqual(requests.slice(3).map((r) => r.says), [1, 2, 3, 1].map((n) => `Stop and save (Checking ${n}/3)`));
+  });
+
+  test(`${which}: a comment moved back by a deletion during the read is found`, async () => {
+    const list = (page, ...ids) => ({ status: 200, body: listing(page, 3, 6, [sticky, ...ids.map((id) => comment(id, 'c' + id))]) });
+    // Comment 4 goes after page 2 is read, so 5 moves back from page 3 onto page 2.
+    const { text, says } = await run(src, {
+      serve: (page, times) => page === 1 ? list(1, 2, 3)
+        : page === 2 ? (times ? list(2, 5) : list(2, 4))
+          : list(3, 7),
+    });
+    assert.ok(ids(text).includes('5'), text);
+    assert.match(text, /^- Status: complete$/m);
+    assert.match(text, /^- Nexus's counter says 1 more, on none of its pages$/m);
+    assert.equal(says, 'Saved 6, all Nexus shows');
+  });
+
+  for (const [when, failing, at] of [['the second read', [2, 1], 'page 2'], ['the look at page 1 after it', [1, 2], 'page 1']]) {
+    test(`${which}: a failure in ${when} is not complete`, async () => {
+      const { text, says } = await run(src, {
+        shown: ALL + 2,
+        serve: (page, times) => page === failing[0] && times >= failing[1] ? { status: 403, body: '' } : null,
+      });
+      assert.ok(text.includes(`- Status: INCOMPLETE, every page was read once, but the check was not finished (gave up at ${at}: HTTP 403); 2 fewer comments than Nexus counts`), text);
+      assert.doesNotMatch(text, /counter says/);
+      assert.equal(says, 'Saved, incomplete: 7 of 9');
+    });
+  }
+
+  test(`${which}: a stop during the second read is not complete`, async () => {
+    const { text, says, requests } = await run(src, { shown: ALL + 2, stopAt: [2, 1] });
+    assert.ok(text.includes('- Status: INCOMPLETE, every page was read once, but the check was not finished (stopped by the button); 2 fewer comments than Nexus counts'), text);
+    assert.match(text, /^- Pages read: 3 of 3$/m);
+    assert.equal(says, 'Saved, incomplete: 7 of 9');
+    assert.deepEqual(requests.map((r) => r.page), [1, 2, 3, 1, 2]);
   });
 
   for (const shown of ['', 'many']) {

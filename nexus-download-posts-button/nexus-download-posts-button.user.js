@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nexus-download-posts-button
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.0.1
+// @version      1.0.2
 // @description  Adds a button to a Nexus Mods page's Posts tab that saves every comment as one Markdown file.
 // @author       toshiotomikawa
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHJ4PSI1IiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTYuMTUgNi4xNUM3LjY4IDQuNzQgOS43NyA0IDEyIDRDMTYuNDggNCAyMCA3LjU2IDIwIDEyQzIwIDE2LjQ4IDE2LjQzIDIwIDExLjkgMjBDNy40NSAyMCA0IDE2LjY1IDQgMTIuMThDNCAxMS4wOSA0LjE5IDEwLjA5IDQuNTUgOS4xNSIvPjxwYXRoIGQ9Ik0xMC43NSA5TDE0LjUgMTJMMTAuNzUgMTUiLz48L2c+PC9zdmc+
@@ -236,8 +236,13 @@
     return [...run.comments.values()].filter((c) => !c.parent && c.marks.includes('sticky')).length;
   }
 
+  // How many comments Nexus counts and the pages have not given.
+  function missing(run) {
+    return run.shown === null ? 0 : run.shown - (run.comments.size - pinned(run));
+  }
+
   async function save(info) {
-    const run = { query: info.query, comments: new Map(), read: new Set(), total: 1, shown: null, failure: '', stopped: false };
+    const run = { query: info.query, comments: new Map(), read: new Set(), total: 1, shown: null, failure: '', stopped: false, once: false, checking: false, checked: false };
     job = run;
     notice = '';
     try {
@@ -249,21 +254,44 @@
         run.read.add(page);
         take(run, doc);
       }
-      // A comment that gets a reply jumps to page 1, behind the reader. Look there again
-      // while the count shown says something is missing.
-      for (let page = 1; page <= run.total && run.read.size >= run.total && run.comments.size - pinned(run) < run.shown; page++) {
-        const doc = await read(run, page);
-        if (!doc || !take(run, doc)) break;
-      }
+      run.once = run.read.size >= run.total;
+      if (run.once && missing(run) > 0) await check(run);
       const complete = download(info, run);
       const expected = run.shown === null ? '?' : run.shown + pinned(run);
-      notice = (complete ? 'Saved ' : 'Saved, incomplete: ') + run.comments.size + ' of ' + expected;
+      notice = complete && missing(run) > 0
+        ? 'Saved ' + run.comments.size + ', all Nexus shows'
+        : (complete ? 'Saved ' : 'Saved, incomplete: ') + run.comments.size + ' of ' + expected;
     } catch (error) {
       console.error('nexus-download-posts-button', error);
       notice = 'Save failed: ' + error.message;
     } finally {
       job = null;
       label();
+    }
+  }
+
+  // A comment deleted during the read moves later threads back, onto pages already read, so every
+  // page is read once more. Then a comment that got a reply, and jumped to page 1 behind the reader,
+  // is looked for there until a page adds nothing. run.checked says both finished.
+  async function check(run) {
+    run.checking = true;
+    for (let page = 1; page <= run.total; page++) {
+      run.page = page;
+      label();
+      const doc = await read(run, page);
+      if (!doc) return;
+      run.read.add(page);
+      take(run, doc);
+    }
+    for (let page = 1; page <= run.total && missing(run) > 0; page++) {
+      run.page = page;
+      label();
+      const doc = await read(run, page);
+      if (!doc) return;
+      if (!take(run, doc)) {
+        run.checked = true;
+        return;
+      }
     }
   }
 
@@ -285,17 +313,15 @@
     const unread = [];
     for (let page = 1; page <= run.total; page++) if (!run.read.has(page)) unread.push(page);
     const why = [];
-    const short = run.shown === null ? 0 : run.shown - (run.comments.size - pinned(run));
-    if (unread.length) {
-      why.push('pages not read: ' + (run.read.size ? ranges(unread) : 'all') +
-        (run.failure ? ' (gave up at ' + run.failure + ')' : ' (stopped by the button)'));
-    } else if (run.stopped && short > 0) {
-      why.push('stopped by the button while looking for comments that had moved');
-    } else if (run.failure) {
-      why.push('could not look again for comments that had moved (' + run.failure + ')');
+    const short = missing(run);
+    const cause = run.failure ? ' (gave up at ' + run.failure + ')' : ' (stopped by the button)';
+    if (unread.length && !run.once) {
+      why.push('pages not read: ' + (run.read.size ? ranges(unread) : 'all') + cause);
+    } else if (run.failure || (run.stopped && short > 0 && !run.checked)) {
+      why.push('every page was read once, but the check was not finished' + cause);
     }
     if (run.shown === null) why.push('Nexus showed no comment count');
-    else if (short > 0) why.push(short + ' fewer comments than Nexus counts');
+    else if (short > 0 && !run.checked) why.push(short + ' fewer comments than Nexus counts');
 
     const lines = [
       '# ' + info.name + ': Nexus posts',
@@ -306,6 +332,7 @@
       '- Saved: ' + saved,
       '- Comments Nexus counts: ' + (run.shown ?? 'not shown'),
       '- Comments saved: ' + run.comments.size + ' (' + pinned(run) + ' pinned, which Nexus does not count)',
+      ...(run.checked && short > 0 ? ["- Nexus's counter says " + short + ' more, on none of its pages'] : []),
       '- Pages read: ' + run.read.size + ' of ' + (run.read.size ? run.total : 'unknown'),
       '',
     ];
@@ -359,7 +386,7 @@
   function label() {
     const button = document.querySelector('[' + BUTTON + ']');
     if (!button) return;
-    const progress = job ? job.page + '/' + (job.page > 1 ? job.total : '…') : '';
+    const progress = !job ? '' : (job.checking ? 'Checking ' : '') + job.page + '/' + (job.checking || job.page > 1 ? job.total : '…');
     const title = job ? 'Stop and save (' + progress + ')' : notice || 'Save all posts as Markdown';
     const html = job ? STOP + ' ' + progress : DOWNLOAD + (notice ? ' ' + notice : '');
     if (button.title !== title) {
