@@ -137,7 +137,7 @@ for (const [which, src] of Object.entries(SCRIPTS)) {
     });
     assert.ok(ids(text).includes('6'));
     assert.match(text, /^- Status: complete$/m);
-    assert.deepEqual(requests.map((r) => r.page), [1, 2, 3, 1, 2, 3]);
+    assert.deepEqual(requests.map((r) => r.page), [1, 2, 3, 1]);
   });
 
   test(`${which}: a comment that jumped to page 1 during the second read is found`, async () => {
@@ -199,6 +199,51 @@ for (const [which, src] of Object.entries(SCRIPTS)) {
     assert.match(text, /^- Status: complete$/m);
     assert.match(text, /^- Nexus's counter says 1 more, on none of its pages$/m);
     assert.equal(says, 'Saved 6, all Nexus shows');
+  });
+
+  const growing = (shown, asking, extra, grown = false) => (page, times) => {
+    grown ||= page === 1 && times >= asking;
+    if (page === 4) return { status: 200, body: listing(4, 4, shown, [sticky, comment(7, 'new page')]) };
+    if (page === 1 && times >= asking) return { status: 200, body: listing(1, 4, shown, [sticky, ...(extra ? [comment(6, 'bumped')] : PAGES[1].slice(1))]) };
+    return { status: 200, body: listing(page, grown ? 4 : 3, shown, PAGES[page]) };
+  };
+
+  for (const [when, asking, extra] of [['the second read', 1, false], ['the look at page 1', 2, false], ['the look at page 1 that closes the gap', 2, true]]) {
+    test(`${which}: a page that appears during ${when} is read before complete`, async () => {
+      // One comment on the new page, plus the bumped one when page 1 brings it.
+      const shown = ALL + (extra ? 1 : 2);
+      const { text, requests } = await run(src, { shown, serve: growing(shown, asking, extra) });
+      assert.ok(requests.some((r) => r.page === 4), text);
+      assert.ok(ids(text).includes('7'), text);
+      assert.match(text, /^- Status: complete$/m);
+      assert.match(text, /^- Pages read: 4 of 4$/m);
+    });
+  }
+
+  for (const [when, asking] of [['the second read', 1], ['the look at page 1', 2]]) {
+    test(`${which}: a stop just after the pages grew during ${when} is not complete`, async () => {
+      const { text, says } = await run(src, { shown: ALL + 1, serve: growing(ALL + 1, asking, true), stopAt: [4, 0] });
+      assert.ok(text.includes('- Status: INCOMPLETE, pages not read: 4 (stopped by the button)'), text);
+      assert.match(text, /^- Pages read: 3 of 4$/m);
+      assert.match(says, /^Saved, incomplete/);
+    });
+  }
+
+  test(`${which}: a look at page 1 that runs out of pages with the gap open is not complete`, async () => {
+    const { text, requests } = await run(src, {
+      shown: ALL + 10,
+      serve: (page, times) => times >= 2 ? { status: 200, body: listing(page, 3, ALL + 10, [sticky, comment(60 + page, 'new')]) } : null,
+    });
+    assert.deepEqual(requests.map((r) => r.page), [1, 2, 3, 1, 2, 3, 1, 2, 3]);
+    assert.match(text, /^- Status: INCOMPLETE, 7 fewer comments than Nexus counts$/m);
+    assert.doesNotMatch(text, /counter says/);
+  });
+
+  test(`${which}: fewer pages at the end never reads as more pages read than there are`, async () => {
+    const { text } = await run(src, {
+      serve: (page, times) => times ? { status: 200, body: listing(page, 2, ALL + 2, PAGES[page]) } : { status: 200, body: listing(page, 3, ALL + 2, PAGES[page]) },
+    });
+    assert.match(text, /^- Pages read: 2 of 2$/m);
   });
 
   for (const [when, failing, at] of [['the second read', [2, 1], 'page 2'], ['the look at page 1 after it', [1, 2], 'page 1']]) {

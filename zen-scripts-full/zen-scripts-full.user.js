@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.15.2
+// @version      1.15.3
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, Nexus Mods, Reddit, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHJ4PSI1IiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTYuMTUgNi4xNUM3LjY4IDQuNzQgOS43NyA0IDEyIDRDMTYuNDggNCAyMCA3LjU2IDIwIDEyQzIwIDE2LjQ4IDE2LjQzIDIwIDExLjkgMjBDNy40NSAyMCA0IDE2LjY1IDQgMTIuMThDNCAxMS4wOSA0LjE5IDEwLjA5IDQuNTUgOS4xNSIvPjxwYXRoIGQ9Ik0xMC43NSA5TDE0LjUgMTJMMTAuNzUgMTUiLz48L2c+PC9zdmc+
@@ -1302,7 +1302,7 @@
       }
 
       async function save(info) {
-        const run = { query: info.query, comments: new Map(), read: new Set(), total: 1, shown: null, failure: '', stopped: false, once: false, checking: false, checked: false };
+        const run = { query: info.query, comments: new Map(), read: new Set(), total: 1, shown: null, failure: '', stopped: false, checking: false, checked: false };
         job = run;
         notice = '';
         try {
@@ -1314,8 +1314,7 @@
             run.read.add(page);
             take(run, doc);
           }
-          run.once = run.read.size >= run.total;
-          if (run.once && missing(run) > 0) await check(run);
+          if (run.read.size >= run.total && missing(run) > 0) await check(run);
           const complete = download(info, run);
           const expected = run.shown === null ? '?' : run.shown + pinned(run);
           notice = complete && missing(run) > 0
@@ -1332,27 +1331,30 @@
 
       // A comment deleted during the read moves later threads back, onto pages already read, so every
       // page is read once more. Then a comment that got a reply, and jumped to page 1 behind the reader,
-      // is looked for there until a page adds nothing. run.checked says both finished.
+      // is looked for there until a page adds nothing. Both end once nothing is missing, but pages that
+      // appeared meanwhile are still read. run.checked says the look for the missing ones finished.
       async function check(run) {
         run.checking = true;
-        for (let page = 1; page <= run.total; page++) {
+        const visit = async (page) => {
           run.page = page;
           label();
           const doc = await read(run, page);
-          if (!doc) return;
+          if (!doc) return null;
           run.read.add(page);
-          take(run, doc);
-        }
+          return take(run, doc);
+        };
         for (let page = 1; page <= run.total && missing(run) > 0; page++) {
-          run.page = page;
-          label();
-          const doc = await read(run, page);
-          if (!doc) return;
-          if (!take(run, doc)) {
-            run.checked = true;
-            return;
-          }
+          if ((await visit(page)) === null) return;
         }
+        let added = 1;
+        for (let page = 1; page <= run.total && missing(run) > 0 && added; page++) {
+          added = await visit(page);
+          if (added === null) return;
+        }
+        for (let page = 1; page <= run.total; page++) {
+          if (!run.read.has(page) && (await visit(page)) === null) return;
+        }
+        run.checked = !added;
       }
 
       // ---------------------------------------------------------------------------
@@ -1375,9 +1377,9 @@
         const why = [];
         const short = missing(run);
         const cause = run.failure ? ' (gave up at ' + run.failure + ')' : ' (stopped by the button)';
-        if (unread.length && !run.once) {
+        if (unread.length) {
           why.push('pages not read: ' + (run.read.size ? ranges(unread) : 'all') + cause);
-        } else if (run.failure || (run.stopped && short > 0 && !run.checked)) {
+        } else if (short > 0 && !run.checked && (run.failure || run.stopped)) {
           why.push('every page was read once, but the check was not finished' + cause);
         }
         if (run.shown === null) why.push('Nexus showed no comment count');
@@ -1393,7 +1395,7 @@
           '- Comments Nexus counts: ' + (run.shown ?? 'not shown'),
           '- Comments saved: ' + run.comments.size + ' (' + pinned(run) + ' pinned, which Nexus does not count)',
           ...(run.checked && short > 0 ? ["- Nexus's counter says " + short + ' more, on none of its pages'] : []),
-          '- Pages read: ' + run.read.size + ' of ' + (run.read.size ? run.total : 'unknown'),
+          '- Pages read: ' + (run.total - unread.length) + ' of ' + (run.read.size ? run.total : 'unknown'),
           '',
         ];
 
