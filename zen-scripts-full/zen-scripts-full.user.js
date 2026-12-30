@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         zen-scripts-full
 // @namespace    https://github.com/toshiotomikawa/zenscripts
-// @version      1.16.0
+// @version      1.16.1
 // @description  All ZenScripts userscripts in a single bundle (Discord, Instagram, Nexus Mods, Reddit, WhatsApp, Wikipedia/Wikimedia, X/Twitter, and YouTube).
 // @author       toshiotomikawa
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHJ4PSI1IiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTYuMTUgNi4xNUM3LjY4IDQuNzQgOS43NyA0IDEyIDRDMTYuNDggNCAyMCA3LjU2IDIwIDEyQzIwIDE2LjQ4IDE2LjQzIDIwIDExLjkgMjBDNy40NSAyMCA0IDE2LjY1IDQgMTIuMThDNCAxMS4wOSA0LjE5IDEwLjA5IDQuNTUgOS4xNSIvPjxwYXRoIGQ9Ik0xMC43NSA5TDE0LjUgMTJMMTAuNzUgMTUiLz48L2c+PC9zdmc+
@@ -1084,12 +1084,16 @@
       if (!mod || !gallery || gallery.querySelector('[data-zen-nexus-gallery]')) return;
 
       // LightGallery uses these attributes in order. The nested img holds only a thumbnail.
-      const images = [];
-      for (const item of gallery.querySelectorAll('ul.thumbgallery > li.thumb')) {
-        const url = item.dataset.downloadUrl || item.getAttribute('href') || item.dataset.src;
-        const file = url?.match(/^https:\/\/staticdelivery\.nexusmods\.com\/mods\/\d+\/images\/(?:\d+\/)?([\w.-]+\.(?:jpe?g|png|gif|webp|avif))(?:\?[^#]*)?$/i);
-        if (file) images.push({ url, file: file[1] });
+      const originals = new Map();
+      for (const item of gallery.querySelectorAll('ul.thumbgallery > li.thumb:not(.clone)')) {
+        for (const url of [item.dataset.downloadUrl, item.getAttribute('href'), item.dataset.src]) {
+          const file = url?.match(/^https:\/\/staticdelivery\.nexusmods\.com\/mods\/\d+\/images\/(?:\d+\/)?([\w.-]+\.(?:jpe?g|png|gif|webp|avif))(?:\?[^#]*)?$/i);
+          if (!file) continue;
+          originals.set(url, file[1]);
+          break;
+        }
       }
+      const images = [...originals];
       if (!images.length) return;
 
       const button = document.createElement('button');
@@ -1109,22 +1113,24 @@
         event.stopPropagation();
         if (button.disabled) return;
         button.disabled = true;
+        button.style.cursor = 'wait';
         let failed = 0;
         const width = Math.max(3, String(images.length).length);
-        for (const [i, { url, file }] of images.entries()) {
+        for (const [i, [url, file]] of images.entries()) {
           const name = String(i + 1).padStart(width, '0') + '-' + mod + '-' + file;
           label('Downloading ' + (i + 1) + ' of ' + images.length, 'M12 6v6l4 2M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0');
           try {
             await new Promise((resolve, reject) => {
-              GM_download({ url, name, saveAs: false, onload: resolve, onerror: reject, ontimeout: reject });
+              GM_download({ url, name, saveAs: false, timeout: 30000, onload: resolve, onerror: reject, ontimeout: reject });
             });
           } catch {
             failed++;
           }
         }
         button.disabled = false;
+        button.style.cursor = 'pointer';
         if (failed) label(failed + ' of ' + images.length + ' failed. Download all again', 'M12 4v10m0 5v1');
-        else label('Downloaded ' + images.length + ' images. Download again', 'M4 12l5 5L20 6');
+        else label('Downloaded ' + images.length + (images.length === 1 ? ' image' : ' images') + '. Download again', 'M4 12l5 5L20 6');
       });
       gallery.appendChild(button);
     });
