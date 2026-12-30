@@ -9,6 +9,7 @@
   "scripts": {
     "discord-copy-username": "section",
     "instagram-download-images-button": "section",
+    "nexus-download-gallery-button": "section",
     "nexus-download-posts-button": "section",
     "old-reddit-screenshot-button": "section",
     "page-download-markdown": "none",

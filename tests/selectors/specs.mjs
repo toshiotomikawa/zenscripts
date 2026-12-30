@@ -44,6 +44,15 @@ export const specs = [
       .filter((b) => b.parentElement.textContent.trim() === 'sample_user').length,
   },
   {
+    script: 'nexus-download-gallery-button',
+    fixture: 'nexus-posts.html',
+    url: 'https://www.nexusmods.com/examplegame/mods/42',
+    hook: '#sidebargallery',
+    expect: 1,
+    bundle: true,
+    found: (doc) => doc.querySelectorAll('#sidebargallery button[data-zen-nexus-gallery]').length,
+  },
+  {
     script: 'nexus-download-posts-button',
     fixture: 'nexus-posts.html',
     url: 'https://www.nexusmods.com/examplegame/mods/42?tab=posts',
